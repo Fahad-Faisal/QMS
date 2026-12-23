@@ -1,0 +1,134 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  ADMIN
+  STUDENT
+}
+
+enum ShiftType {
+  SHIFT_1
+  SHIFT_2
+}
+
+enum Gender {
+  MALE
+  FEMALE
+  OTHER
+}
+
+enum QueueStatus {
+  OPEN
+  ACTIVE
+  PAUSED
+  COMPLETED
+}
+
+enum EntryStatus {
+  WAITING
+  IN_PROGRESS
+  COMPLETED
+  SKIPPED
+}
+
+enum CheckInMethod {
+  QR
+  MANUAL
+  ADMIN
+}
+
+model User {
+  id           String    @id @default(cuid())
+  rollNo       String    @unique
+  name         String
+  phone        String
+  email        String?   @unique
+  avatarUrl    String?
+  gender       Gender    @default(MALE)
+  shift        ShiftType @default(SHIFT_1)
+  role         UserRole  @default(STUDENT)
+  passwordHash String?
+  isActive     Boolean   @default(true)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  queueEntries  QueueEntry[]
+  createdQueues QueueSession[]
+  alerts        TurnAlert[]
+
+  @@index([shift])
+  @@index([role])
+  @@index([name])
+}
+
+model QueueSession {
+  id               String      @id @default(cuid())
+  date             String
+  title            String
+  shift            ShiftType?
+  startTime        DateTime
+  estimatedEndTime DateTime
+  minutesPerTurn   Int         @default(10)
+  qrToken          String      @unique
+  status           QueueStatus @default(OPEN)
+  createdById      String
+  createdBy        User        @relation(fields: [createdById], references: [id])
+  createdAt        DateTime    @default(now())
+  updatedAt        DateTime    @updatedAt
+
+  entries QueueEntry[]
+  alerts  TurnAlert[]
+
+  @@index([date])
+  @@index([status])
+}
+
+model QueueEntry {
+  id               String        @id @default(cuid())
+  queueId          String
+  queue            QueueSession  @relation(fields: [queueId], references: [id], onDelete: Cascade)
+  studentId        String
+  student          User          @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  serialNo         Int
+  status           EntryStatus   @default(WAITING)
+  checkInMethod    CheckInMethod @default(QR)
+  deviceToken      String?
+  checkedInAt      DateTime      @default(now())
+  turnStartedAt    DateTime?
+  turnEndedAt      DateTime?
+  allocatedSeconds Int           @default(600)
+  durationSeconds  Int?
+  overtimeSeconds  Int?
+  notifiedAt       DateTime?
+  notifyMessage    String?
+  notes            String?
+
+  alerts TurnAlert[]
+
+  @@unique([queueId, studentId])
+  @@index([queueId, serialNo])
+  @@index([queueId, status])
+}
+
+model TurnAlert {
+  id            String       @id @default(cuid())
+  queueId       String
+  queue         QueueSession @relation(fields: [queueId], references: [id], onDelete: Cascade)
+  entryId       String
+  entry         QueueEntry   @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  studentId     String
+  student       User         @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  positionAhead Int
+  message       String
+  acknowledged  Boolean      @default(false)
+  createdAt     DateTime     @default(now())
+
+  @@index([queueId, studentId])
+  @@index([createdAt])
+}
