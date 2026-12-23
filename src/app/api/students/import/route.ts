@@ -1,12 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server'
 import * as XLSX from 'xlsx'
+import bcrypt from 'bcryptjs'
 import { prisma } from '@/lib/prisma'
-import { requireAdmin } from '@/lib/auth'
+import { getDefaultUserPassword, requireAdmin } from '@/lib/auth'
 import type { Gender, ShiftType } from '@prisma/client'
 
 interface ParsedRow {
   rollNo: string
   name: string
+  fatherName: string | null
   phone: string
   email: string | null
   gender: Gender
@@ -76,7 +78,8 @@ export async function POST(request: NextRequest) {
       const rowNum = idx + 2
       const rollNo = pickField(raw, ['rollno', 'roll', 'rollnumber', 'studentid', 'id']).toUpperCase()
       const name = pickField(raw, ['name', 'fullname', 'studentname'])
-      const phone = pickField(raw, ['phone', 'phoneno', 'phonenumber', 'mobile', 'contact'])
+      const fatherName = pickField(raw, ['fathername', 'fathersname', 'father']) || null
+      const phone = pickField(raw, ['phone', 'phoneno', 'phonenumber', 'mobile', 'mobilenumber', 'contact'])
       const emailRaw = pickField(raw, ['email', 'gmail', 'googleemail', 'mail'])
       const shiftRaw = pickField(raw, ['shift', 'batchshift', 'session', 'slot'])
       const genderRaw = pickField(raw, ['gender', 'sex'])
@@ -100,6 +103,7 @@ export async function POST(request: NextRequest) {
       parsed.push({
         rollNo,
         name,
+        fatherName,
         phone,
         email,
         gender,
@@ -119,6 +123,7 @@ export async function POST(request: NextRequest) {
       })
     }
 
+    const defaultPasswordHash = await bcrypt.hash(getDefaultUserPassword(), 10)
     let createdCount = 0
     let updatedCount = 0
 
@@ -130,11 +135,13 @@ export async function POST(request: NextRequest) {
             where: { id: existing.id },
             data: {
               name: item.name,
+              fatherName: item.fatherName ?? existing.fatherName,
               phone: item.phone,
               email: item.email ?? existing.email,
               gender: item.gender,
               shift: item.shift,
               avatarUrl: item.avatarUrl,
+              passwordHash: existing.passwordHash ?? defaultPasswordHash,
             },
           })
           updatedCount++
@@ -143,12 +150,14 @@ export async function POST(request: NextRequest) {
             data: {
               rollNo: item.rollNo,
               name: item.name,
+              fatherName: item.fatherName,
               phone: item.phone,
               email: item.email,
               gender: item.gender,
               shift: item.shift,
               avatarUrl: item.avatarUrl,
               role: 'STUDENT',
+              passwordHash: defaultPasswordHash,
               isActive: true,
             },
           })

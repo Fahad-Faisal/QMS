@@ -47,6 +47,7 @@ model User {
   id           String    @id @default(cuid())
   rollNo       String    @unique
   name         String
+  fatherName   String?
   phone        String
   email        String?   @unique
   avatarUrl    String?

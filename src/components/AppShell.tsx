@@ -32,7 +32,7 @@ export function AppShell({ user, children }: AppShellProps) {
     { href: '/', label: 'Live Queue', icon: CarFront },
     { href: '/checkin', label: 'QR Check-In', icon: QrCode },
     { href: '/logs', label: 'Daily Logs', icon: History },
-    { href: '/students', label: 'Students (50)', icon: Users },
+    { href: '/students', label: 'Students', icon: Users },
   ]
 
   return (

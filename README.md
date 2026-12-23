@@ -16,11 +16,12 @@ A responsive Next.js App Router + PostgreSQL + Prisma queue management system bu
   - Admin can notify the next 1, 2, or 3 waiting students with one click.
   - Students see live in-app alert banners, hear a Web Audio chime, and receive browser Web Notifications.
 - **50-Student Roster & Excel Import**:
-  - Pre-provisioned in SQL migration [`prisma/migrations/20261223174500_manual_user_roster/migration.sql`](prisma/migrations/20261223174500_manual_user_roster/migration.sql) with 1 Admin (`ADMIN-01`) + 50 Students (`DL-001` to `DL-050`, 25 per shift).
+  - Pre-provisioned in SQL migrations ([Shift 1](prisma/migrations/20261223184531_real_brtc_roster_and_phone_auth/migration.sql) & [Shift 2](prisma/migrations/20261223190000_real_brtc_shift2_roster/migration.sql)) with 1 Admin (`ADMIN-01`) + 50 BRTC-SICIP Students (25 Morning Shift 1, 25 Afternoon Shift 2; 39 Male, 11 Female) including Roll No, Name, Father Name, and Mobile Number.
   - Admin can import/update students from `.xlsx`, `.xls`, or `.csv` files (includes downloadable `.xlsx` template and dry-run preview).
-- **Passwordless Google OAuth + Role-Based Access**:
+- **Phone Number + Default Password & Passwordless Google OAuth**:
+  - Every student and admin account can sign in with their **Mobile Number** (or Roll No) and the default password (`123456`, configurable via `DEFAULT_USER_PASSWORD` and changeable via `/api/auth/change-password`).
   - Only `ADMIN` can perform CRUD and timer/queue controls. Students and viewers have read-only access to the live queue, countdown timer, and daily logs.
-  - Attach any user's Gmail in the migration SQL or Students UI to let them sign in with **Continue with Google** without a password.
+  - Attach any user's Gmail in the migration SQL or Students UI to also let them sign in with **Continue with Google** without a password.
 - **Permanent Daily Logs (`/logs`)**:
   - Searchable, filterable history visible to all users: Serial #, Start Time, End Time, Total Taken Time, Overtime (`+/-`), and Status.
 
@@ -56,8 +57,8 @@ A responsive Next.js App Router + PostgreSQL + Prisma queue management system bu
    npm run dev
    ```
    Open `http://localhost:3000`.
-   - Demo Admin login: `ADMIN-01` / `admin123`
-   - Demo Student quick login: `DL-001` .. `DL-050`
+   - Admin login: `01700000000` (or `ADMIN-01`) / `123456`
+   - Student login: Student Mobile Number (e.g. `01581903192` or `01302478437`) / `123456`
 
 ---
 

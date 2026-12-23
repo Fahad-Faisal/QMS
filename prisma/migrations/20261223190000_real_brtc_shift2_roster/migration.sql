@@ -1,0 +1,37 @@
+-- Insert 25 real BRTC-SICIP Afternoon Shift (Shift 2) students (14 Male, 11 Female) with default password (123456)
+INSERT INTO "User" ("id", "rollNo", "name", "fatherName", "phone", "email", "avatarUrl", "gender", "shift", "role", "passwordHash", "isActive", "createdAt", "updatedAt")
+VALUES
+('brtc_s2_213', '213', 'MD DIPU MIA', 'AHMAD ALI', '01406167874', NULL, '/api/avatar?roll=213&name=MD%20DIPU%20MIA&gender=MALE', 'MALE', 'SHIFT_2', 'STUDENT', '$2b$10$OHfWfe01xaLLlzZ51cOKbu/qBdCmXdj/cA4kM8FKE2OtfIyvId9y.', true, NOW(), NOW()),
+('brtc_s2_226', '226', 'MD MEHEDI HASAN LIPU', 'MD HABIBUR RHAMAN', '01891648998', NULL, '/api/avatar?roll=226&name=MD%20MEHEDI%20HASAN%20LIPU&gender=MALE', 'MALE', 'SHIFT_2', 'STUDENT', '$2b$10$OHfWfe01xaLLlzZ51cOKbu/qBdCmXdj/cA4kM8FKE2OtfIyvId9y.', true, NOW(), NOW()),
+('brtc_s2_238', '238', 'EKRAM IBN ANIS DEWAN', 'DEWAN ANISUR RAHMAN', '01309055358', NULL, '/api/avatar?roll=238&name=EKRAM%20IBN%20ANIS%20DEWAN&gender=MALE', 'MALE', 'SHIFT_2', 'STUDENT', '$2b$10$OHfWfe01xaLLlzZ51cOKbu/qBdCmXdj/cA4kM8FKE2OtfIyvId9y.', true, NOW(), NOW()),
+('brtc_s2_242', '242', 'MD SABBIR HOSSAIN JONY', 'HABIBUR RAHMAN', '01635282035', NULL, '/api/avatar?roll=242&name=MD%20SABBIR%20HOSSAIN%20JONY&gender=MALE', 'MALE', 'SHIFT_2', 'STUDENT', '$2b$10$OHfWfe01xaLLlzZ51cOKbu/qBdCmXdj/cA4kM8FKE2OtfIyvId9y.', true, NOW(), NOW()),
+('brtc_s2_247', '247', 'MD SHAHRIAR HOSSAIN', 'SAKAWAT HOSSAIN', '01614508189', NULL, '/api/avatar?roll=247&name=MD%20SHAHRIAR%20HOSSAIN&gender=MALE', 'MALE', 'SHIFT_2', 'STUDENT', '$2b$10$OHfWfe01xaLLlzZ51cOKbu/qBdCmXdj/cA4kM8FKE2OtfIyvId9y.', true, NOW(), NOW()),
+('brtc_s2_249', '249', 'MD RIFAT HOSSEN', 'MD MUKTER HOSSEN', '01766295647', NULL, '/api/avatar?roll=249&name=MD%20RIFAT%20HOSSEN&gender=MALE', 'MALE', 'SHIFT_2', 'STUDENT', '$2b$10$OHfWfe01xaLLlzZ51cOKbu/qBdCmXdj/cA4kM8FKE2OtfIyvId9y.', true, NOW(), NOW()),
+('brtc_s2_289', '289', 'MD ARMAN AHMED', 'MD ALAUDDIN', '01604487504', NULL, '/api/avatar?roll=289&name=MD%20ARMAN%20AHMED&gender=MALE', 'MALE', 'SHIFT_2', 'STUDENT', '$2b$10$OHfWfe01xaLLlzZ51cOKbu/qBdCmXdj/cA4kM8FKE2OtfIyvId9y.', true, NOW(), NOW()),
+('brtc_s2_300', '300', 'MD SULAIMAN HOSSAIN', 'MD JAHNGIR ALAM', '01600119850', NULL, '/api/avatar?roll=300&name=MD%20SULAIMAN%20HOSSAIN&gender=MALE', 'MALE', 'SHIFT_2', 'STUDENT', '$2b$10$OHfWfe01xaLLlzZ51cOKbu/qBdCmXdj/cA4kM8FKE2OtfIyvId9y.', true, NOW(), NOW()),
+('brtc_s2_307', '307', 'GESAN BISWAS', 'JIHAD BISWAS', '01883959013', NULL, '/api/avatar?roll=307&name=GESAN%20BISWAS&gender=MALE', 'MALE', 'SHIFT_2', 'STUDENT', '$2b$10$OHfWfe01xaLLlzZ51cOKbu/qBdCmXdj/cA4kM8FKE2OtfIyvId9y.', true, NOW(), NOW()),
+('brtc_s2_309', '309', 'MD ARMAN HOSSAIN', 'MD JOYNAL', '01883477033', NULL, '/api/avatar?roll=309&name=MD%20ARMAN%20HOSSAIN&gender=MALE', 'MALE', 'SHIFT_2', 'STUDENT', '$2b$10$OHfWfe01xaLLlzZ51cOKbu/qBdCmXdj/cA4kM8FKE2OtfIyvId9y.', true, NOW(), NOW()),
+('brtc_s2_319', '319', 'AMINUL ISLAM', 'MD ALAUDDIN', '01522133095', NULL, '/api/avatar?roll=319&name=AMINUL%20ISLAM&gender=MALE', 'MALE', 'SHIFT_2', 'STUDENT', '$2b$10$OHfWfe01xaLLlzZ51cOKbu/qBdCmXdj/cA4kM8FKE2OtfIyvId9y.', true, NOW(), NOW()),
+('brtc_s2_327', '327', 'MD SHIHAB MIA', 'MD JOYNAL ABEDIN', '01706738449', NULL, '/api/avatar?roll=327&name=MD%20SHIHAB%20MIA&gender=MALE', 'MALE', 'SHIFT_2', 'STUDENT', '$2b$10$OHfWfe01xaLLlzZ51cOKbu/qBdCmXdj/cA4kM8FKE2OtfIyvId9y.', true, NOW(), NOW()),
+('brtc_s2_360', '360', 'MD RASEL RANA', 'MD ALTIB HOSSAIN', '01936621314', NULL, '/api/avatar?roll=360&name=MD%20RASEL%20RANA&gender=MALE', 'MALE', 'SHIFT_2', 'STUDENT', '$2b$10$OHfWfe01xaLLlzZ51cOKbu/qBdCmXdj/cA4kM8FKE2OtfIyvId9y.', true, NOW(), NOW()),
+('brtc_s2_371', '371', 'MUHAMMAD JABIR MAHFUZ', 'MD MIJANUR RAHMAN', '01737388770', NULL, '/api/avatar?roll=371&name=MUHAMMAD%20JABIR%20MAHFUZ&gender=MALE', 'MALE', 'SHIFT_2', 'STUDENT', '$2b$10$OHfWfe01xaLLlzZ51cOKbu/qBdCmXdj/cA4kM8FKE2OtfIyvId9y.', true, NOW(), NOW()),
+('brtc_s2_18', '18', 'ISRAT JAHAN MIM', 'HABIBUR RAHMAN', '01302478437', NULL, '/api/avatar?roll=18&name=ISRAT%20JAHAN%20MIM&gender=FEMALE', 'FEMALE', 'SHIFT_2', 'STUDENT', '$2b$10$OHfWfe01xaLLlzZ51cOKbu/qBdCmXdj/cA4kM8FKE2OtfIyvId9y.', true, NOW(), NOW()),
+('brtc_s2_28', '28', 'JUMA AKTER', 'RAFIQUL ISLAM', '01792512174', NULL, '/api/avatar?roll=28&name=JUMA%20AKTER&gender=FEMALE', 'FEMALE', 'SHIFT_2', 'STUDENT', '$2b$10$OHfWfe01xaLLlzZ51cOKbu/qBdCmXdj/cA4kM8FKE2OtfIyvId9y.', true, NOW(), NOW()),
+('brtc_s2_30', '30', 'JANNAT AFROJ', 'MOHAMMAD ULLAH', '01615047308', NULL, '/api/avatar?roll=30&name=JANNAT%20AFROJ&gender=FEMALE', 'FEMALE', 'SHIFT_2', 'STUDENT', '$2b$10$OHfWfe01xaLLlzZ51cOKbu/qBdCmXdj/cA4kM8FKE2OtfIyvId9y.', true, NOW(), NOW()),
+('brtc_s2_55', '55', 'RADIA ISLAM', 'MD DIN ISLAM SHEIK', '01783699869', NULL, '/api/avatar?roll=55&name=RADIA%20ISLAM&gender=FEMALE', 'FEMALE', 'SHIFT_2', 'STUDENT', '$2b$10$OHfWfe01xaLLlzZ51cOKbu/qBdCmXdj/cA4kM8FKE2OtfIyvId9y.', true, NOW(), NOW()),
+('brtc_s2_78', '78', 'MARJINA AKTER JHUMUR', 'MD MEZAN', '01845777268', NULL, '/api/avatar?roll=78&name=MARJINA%20AKTER%20JHUMUR&gender=FEMALE', 'FEMALE', 'SHIFT_2', 'STUDENT', '$2b$10$OHfWfe01xaLLlzZ51cOKbu/qBdCmXdj/cA4kM8FKE2OtfIyvId9y.', true, NOW(), NOW()),
+('brtc_s2_79', '79', 'AYSHA AKTER EMU', 'MD IBRAHIM MOLLA', '01775758260', NULL, '/api/avatar?roll=79&name=AYSHA%20AKTER%20EMU&gender=FEMALE', 'FEMALE', 'SHIFT_2', 'STUDENT', '$2b$10$OHfWfe01xaLLlzZ51cOKbu/qBdCmXdj/cA4kM8FKE2OtfIyvId9y.', true, NOW(), NOW()),
+('brtc_s2_116', '116', 'MUNIA SHEIKH', 'MUKUL SHEIKH', '01318827628', NULL, '/api/avatar?roll=116&name=MUNIA%20SHEIKH&gender=FEMALE', 'FEMALE', 'SHIFT_2', 'STUDENT', '$2b$10$OHfWfe01xaLLlzZ51cOKbu/qBdCmXdj/cA4kM8FKE2OtfIyvId9y.', true, NOW(), NOW()),
+('brtc_s2_139', '139', 'AKLIMA', 'JAKIR HOSSAIN', '01636495004', NULL, '/api/avatar?roll=139&name=AKLIMA&gender=FEMALE', 'FEMALE', 'SHIFT_2', 'STUDENT', '$2b$10$OHfWfe01xaLLlzZ51cOKbu/qBdCmXdj/cA4kM8FKE2OtfIyvId9y.', true, NOW(), NOW()),
+('brtc_s2_201', '201', 'RABEYA AKTER', 'AMDAD HOSSEN', '01764082630', NULL, '/api/avatar?roll=201&name=RABEYA%20AKTER&gender=FEMALE', 'FEMALE', 'SHIFT_2', 'STUDENT', '$2b$10$OHfWfe01xaLLlzZ51cOKbu/qBdCmXdj/cA4kM8FKE2OtfIyvId9y.', true, NOW(), NOW()),
+('brtc_s2_324', '324', 'MST LIASHA AFRIN PRITY', 'MD JOHURUL ISLAM', '01407303215', NULL, '/api/avatar?roll=324&name=MST%20LIASHA%20AFRIN%20PRITY&gender=FEMALE', 'FEMALE', 'SHIFT_2', 'STUDENT', '$2b$10$OHfWfe01xaLLlzZ51cOKbu/qBdCmXdj/cA4kM8FKE2OtfIyvId9y.', true, NOW(), NOW()),
+('brtc_s2_336', '336', 'AYSHA AKTER', 'MD ABBAS ALI', '01709623586', NULL, '/api/avatar?roll=336&name=AYSHA%20AKTER&gender=FEMALE', 'FEMALE', 'SHIFT_2', 'STUDENT', '$2b$10$OHfWfe01xaLLlzZ51cOKbu/qBdCmXdj/cA4kM8FKE2OtfIyvId9y.', true, NOW(), NOW())
+ON CONFLICT ("rollNo") DO UPDATE SET
+  "name" = EXCLUDED."name",
+  "fatherName" = EXCLUDED."fatherName",
+  "phone" = EXCLUDED."phone",
+  "gender" = EXCLUDED."gender",
+  "shift" = EXCLUDED."shift",
+  "avatarUrl" = EXCLUDED."avatarUrl",
+  "passwordHash" = EXCLUDED."passwordHash",
+  "updatedAt" = NOW();

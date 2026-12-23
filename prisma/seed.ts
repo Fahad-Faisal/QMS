@@ -24,7 +24,7 @@ async function main() {
     orderBy: { rollNo: 'asc' },
   })
 
-  if (students.length < 10) {
+  if (students.length < 7) {
     console.log('Not enough students seeded yet.')
     return
   }
@@ -43,7 +43,7 @@ async function main() {
   const yesterdayQueue = await prisma.queueSession.create({
     data: {
       date: yesterdayStr,
-      title: 'Shift 1 Morning Driving Practice',
+      title: 'BRTC-SICIP Morning Shift (Shift 1) Practice',
       shift: ShiftType.SHIFT_1,
       startTime: yStart,
       estimatedEndTime: yEnd,
@@ -79,14 +79,14 @@ async function main() {
     })
   }
 
-  // 2. Create today's active queue with 2 completed, 1 active/ready, and 4 waiting students
+  // 2. Create today's active queue with 2 completed, 1 active/driving, and 4 waiting students
   const tStart = new Date(now.getTime() - 30 * 60 * 1000)
   const tEnd = new Date(now.getTime() + 3 * 60 * 60 * 1000)
 
   const todayQueue = await prisma.queueSession.create({
     data: {
       date: todayStr,
-      title: 'Today Driving Practice — Shift 1 (Morning)',
+      title: 'BRTC-SICIP 6th Round — Morning Shift (Shift 1)',
       shift: ShiftType.SHIFT_1,
       startTime: tStart,
       estimatedEndTime: tEnd,
@@ -146,7 +146,12 @@ async function main() {
         checkedInAt: new Date(tStart.getTime() + i * 90 * 1000),
         allocatedSeconds: 480,
         notifiedAt: i <= 4 ? now : null,
-        notifyMessage: i === 3 ? 'You are UP NEXT! Please stand by near the training car.' : i === 4 ? 'Your turn is 2nd in line. Get ready!' : null,
+        notifyMessage:
+          i === 3
+            ? 'You are UP NEXT! Please stand by near the training car.'
+            : i === 4
+            ? 'Your turn is 2nd in line. Get ready!'
+            : null,
       },
     })
 

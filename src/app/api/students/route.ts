@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
+import bcrypt from 'bcryptjs'
 import { prisma } from '@/lib/prisma'
-import { getCurrentUser, requireAdmin } from '@/lib/auth'
+import { getCurrentUser, getDefaultUserPassword, requireAdmin } from '@/lib/auth'
 import type { Gender, ShiftType, UserRole } from '@prisma/client'
 
 export async function GET(request: NextRequest) {
@@ -22,6 +23,7 @@ export async function GET(request: NextRequest) {
     if (q) {
       where.OR = [
         { name: { contains: q, mode: 'insensitive' } },
+        { fatherName: { contains: q, mode: 'insensitive' } },
         { rollNo: { contains: q, mode: 'insensitive' } },
         { phone: { contains: q, mode: 'insensitive' } },
         { email: { contains: q, mode: 'insensitive' } },
@@ -35,6 +37,7 @@ export async function GET(request: NextRequest) {
         id: true,
         rollNo: true,
         name: true,
+        fatherName: true,
         phone: true,
         email: true,
         avatarUrl: true,
@@ -51,7 +54,7 @@ export async function GET(request: NextRequest) {
       phone:
         isAdmin || currentUser?.id === u.id
           ? u.phone
-          : u.phone.replace(/(\+?\d{4})\d+(\d{3})/, '$1••••$2'),
+          : u.phone.replace(/(\+?\d{3})\d+(\d{3})/, '$1••••$2'),
       email: isAdmin || currentUser?.id === u.id ? u.email : null,
     }))
 
@@ -81,6 +84,7 @@ export async function POST(request: NextRequest) {
     const body = (await request.json()) as {
       rollNo?: string
       name?: string
+      fatherName?: string | null
       phone?: string
       email?: string | null
       avatarUrl?: string | null
@@ -105,26 +109,31 @@ export async function POST(request: NextRequest) {
     const shift: ShiftType = body.shift === 'SHIFT_2' ? 'SHIFT_2' : 'SHIFT_1'
     const role: UserRole = body.role === 'ADMIN' ? 'ADMIN' : 'STUDENT'
     const email = body.email?.trim() ? body.email.trim().toLowerCase() : null
+    const fatherName = body.fatherName?.trim() || null
     const avatarUrl =
       body.avatarUrl?.trim() ||
       `/api/avatar?roll=${encodeURIComponent(rollNo)}&name=${encodeURIComponent(name)}&gender=${gender}&role=${role}`
+    const passwordHash = await bcrypt.hash(getDefaultUserPassword(), 10)
 
     const created = await prisma.user.create({
       data: {
         rollNo,
         name,
+        fatherName,
         phone,
         email,
         avatarUrl,
         gender,
         shift,
         role,
+        passwordHash,
         isActive: true,
       },
       select: {
         id: true,
         rollNo: true,
         name: true,
+        fatherName: true,
         phone: true,
         email: true,
         avatarUrl: true,

@@ -1,23 +1,31 @@
 import { NextRequest, NextResponse } from 'next/server'
 import bcrypt from 'bcryptjs'
 import { prisma } from '@/lib/prisma'
-import { createSessionToken, SESSION_COOKIE_NAME } from '@/lib/auth'
+import {
+  createSessionToken,
+  getPhoneCandidates,
+  SESSION_COOKIE_NAME,
+} from '@/lib/auth'
 
 export async function POST(request: NextRequest) {
   try {
     const body = (await request.json()) as {
       identifier?: string
+      phone?: string
       password?: string
       demoRollNo?: string
     }
 
     const demoEnabled = process.env.NEXT_PUBLIC_ENABLE_DEMO_LOGIN !== 'false'
+    const isHttps =
+      request.headers.get('x-forwarded-proto') === 'https' ||
+      request.url.startsWith('https://')
 
-    // Quick roll-number sign-in for students when demo login is enabled
+    // Optional quick roll-number sign-in when demo login is enabled
     if (body.demoRollNo) {
       if (!demoEnabled) {
         return NextResponse.json(
-          { error: 'Demo roll-number login is disabled. Please sign in with Google.' },
+          { error: 'Demo roll-number login is disabled. Please sign in with Phone & Password or Google.' },
           { status: 403 }
         )
       }
@@ -31,7 +39,6 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ error: `No active user found for Roll No "${roll}".` }, { status: 404 })
       }
 
-      // Admin must always provide password unless explicitly logging in via standard login
       if (student.role === 'ADMIN') {
         return NextResponse.json(
           { error: 'Admin login requires password or Google OAuth.' },
@@ -50,6 +57,7 @@ export async function POST(request: NextRequest) {
           id: student.id,
           rollNo: student.rollNo,
           name: student.name,
+          fatherName: student.fatherName,
           phone: student.phone,
           email: student.email,
           avatarUrl: student.avatarUrl,
@@ -58,10 +66,6 @@ export async function POST(request: NextRequest) {
           role: student.role,
         },
       })
-
-      const isHttps =
-        request.headers.get('x-forwarded-proto') === 'https' ||
-        request.url.startsWith('https://')
 
       response.cookies.set(SESSION_COOKIE_NAME, token, {
         httpOnly: true,
@@ -74,16 +78,22 @@ export async function POST(request: NextRequest) {
       return response
     }
 
-    const identifier = (body.identifier || '').trim()
+    const identifier = (body.phone || body.identifier || '').trim()
     const password = body.password || ''
 
     if (!identifier || !password) {
-      return NextResponse.json({ error: 'Roll No / Email and password are required.' }, { status: 400 })
+      return NextResponse.json(
+        { error: 'Phone number (or Roll No) and password are required.' },
+        { status: 400 }
+      )
     }
+
+    const phoneCandidates = getPhoneCandidates(identifier)
 
     const user = await prisma.user.findFirst({
       where: {
         OR: [
+          { phone: { in: phoneCandidates } },
           { rollNo: { equals: identifier, mode: 'insensitive' } },
           { email: { equals: identifier, mode: 'insensitive' } },
         ],
@@ -91,24 +101,20 @@ export async function POST(request: NextRequest) {
     })
 
     if (!user || !user.isActive) {
-      return NextResponse.json({ error: 'Invalid credentials.' }, { status: 401 })
+      return NextResponse.json({ error: 'Invalid phone number or password.' }, { status: 401 })
     }
 
     if (!user.passwordHash) {
       return NextResponse.json(
-        { error: 'This account uses Google OAuth or Roll No quick login.' },
+        { error: 'No password is set on this account. Use Google OAuth or contact Admin.' },
         { status: 401 }
       )
     }
 
     const valid = await bcrypt.compare(password, user.passwordHash)
     if (!valid) {
-      return NextResponse.json({ error: 'Invalid credentials.' }, { status: 401 })
+      return NextResponse.json({ error: 'Invalid phone number or password.' }, { status: 401 })
     }
-
-    const isHttps =
-      request.headers.get('x-forwarded-proto') === 'https' ||
-      request.url.startsWith('https://')
 
     const token = await createSessionToken({
       id: user.id,
@@ -121,6 +127,7 @@ export async function POST(request: NextRequest) {
         id: user.id,
         rollNo: user.rollNo,
         name: user.name,
+        fatherName: user.fatherName,
         phone: user.phone,
         email: user.email,
         avatarUrl: user.avatarUrl,

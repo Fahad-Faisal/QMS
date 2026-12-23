@@ -3,7 +3,7 @@
 import { Suspense, useEffect, useMemo, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
-import { CarFront, KeyRound, LogIn, ShieldCheck, UserCheck } from 'lucide-react'
+import { CarFront, KeyRound, LogIn, Phone, ShieldCheck, UserCheck } from 'lucide-react'
 
 function LoginFormContent() {
   const router = useRouter()
@@ -15,7 +15,6 @@ function LoginFormContent() {
   const [demoEnabled, setDemoEnabled] = useState(true)
   const [identifier, setIdentifier] = useState('')
   const [password, setPassword] = useState('')
-  const [studentRoll, setStudentRoll] = useState('')
   const [errorMsg, setErrorMsg] = useState('')
   const [loading, setLoading] = useState(false)
 
@@ -42,7 +41,7 @@ function LoginFormContent() {
 
   const displayedError = errorMsg || oauthError
 
-  async function handleAdminLogin(e: React.FormEvent) {
+  async function handleAccountLogin(e: React.FormEvent) {
     e.preventDefault()
     setErrorMsg('')
     setLoading(true)
@@ -72,37 +71,6 @@ function LoginFormContent() {
     }
   }
 
-  async function handleStudentQuickLogin(e: React.FormEvent) {
-    e.preventDefault()
-    if (!studentRoll.trim()) return
-    setErrorMsg('')
-    setLoading(true)
-    try {
-      const res = await fetch('/api/auth/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ demoRollNo: studentRoll.trim().toUpperCase() }),
-      })
-      const rawText = await res.text()
-      let data: { error?: string } = {}
-      try {
-        data = rawText ? JSON.parse(rawText) : {}
-      } catch {
-        data = {}
-      }
-      if (!res.ok) {
-        setErrorMsg(data.error || `Could not sign in (HTTP ${res.status})`)
-      } else {
-        router.push('/')
-        router.refresh()
-      }
-    } catch {
-      setErrorMsg('Network error while signing in. Please try again.')
-    } finally {
-      setLoading(false)
-    }
-  }
-
   return (
     <div
       style={{
@@ -121,7 +89,7 @@ function LoginFormContent() {
           <div>
             <h1 style={{ fontSize: '1.25rem', fontWeight: 800 }}>Sign in to DriveQueue</h1>
             <p style={{ fontSize: '0.82rem', color: 'var(--ink-muted)' }}>
-              Passwordless Google OAuth or Admin / Roll No access
+              Sign in with your Mobile Number &amp; Password or Google OAuth
             </p>
           </div>
         </div>
@@ -141,6 +109,91 @@ function LoginFormContent() {
             {displayedError}
           </div>
         )}
+
+        {/* Primary Phone No + Default Password Login for All Accounts */}
+        <form onSubmit={handleAccountLogin} style={{ display: 'flex', flexDirection: 'column', gap: 11 }}>
+          <div className="field">
+            <label className="label">Phone Number (or Roll No / Email)</label>
+            <div className="search-box">
+              <Phone size={15} />
+              <input
+                className="input mono"
+                placeholder="e.g. 01581903192 or 199"
+                value={identifier}
+                onChange={(e) => setIdentifier(e.target.value)}
+                required
+              />
+            </div>
+          </div>
+
+          <div className="field">
+            <label className="label">Password</label>
+            <input
+              className="input"
+              type="password"
+              placeholder="Default password: 123456"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              required
+            />
+          </div>
+
+          <button type="submit" className="btn btn-dark btn-lg" disabled={loading}>
+            <KeyRound size={15} />
+            <span>{loading ? 'Signing in...' : 'Sign In'}</span>
+          </button>
+        </form>
+
+        {demoEnabled && (
+          <div
+            style={{
+              marginTop: 12,
+              padding: 10,
+              borderRadius: 10,
+              background: 'var(--surface-muted)',
+              border: '1px solid var(--border)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 6,
+            }}
+          >
+            <div style={{ fontSize: '0.76rem', color: 'var(--ink-secondary)', fontWeight: 600 }}>
+              Default password for all accounts: <span className="mono">123456</span>
+            </div>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                className="btn btn-outline btn-sm"
+                onClick={() => {
+                  setIdentifier('01700000000')
+                  setPassword('123456')
+                }}
+              >
+                <ShieldCheck size={14} />
+                <span>Fill Admin (01700000000)</span>
+              </button>
+              <button
+                type="button"
+                className="btn btn-outline btn-sm"
+                onClick={() => {
+                  setIdentifier('01581903192')
+                  setPassword('123456')
+                }}
+              >
+                <UserCheck size={14} />
+                <span>Fill Student (01581903192)</span>
+              </button>
+            </div>
+          </div>
+        )}
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, margin: '16px 0' }}>
+          <div style={{ flex: 1, height: 1, background: 'var(--border)' }} />
+          <span style={{ fontSize: '0.75rem', color: 'var(--ink-muted)', fontWeight: 700 }}>
+            OR PASSWORDLESS
+          </span>
+          <div style={{ flex: 1, height: 1, background: 'var(--border)' }} />
+        </div>
 
         {/* Google OAuth Button */}
         <a
@@ -169,86 +222,12 @@ function LoginFormContent() {
           <span>Continue with Google (No Password)</span>
         </a>
         {!googleEnabled && (
-          <p style={{ fontSize: '0.75rem', color: 'var(--ink-muted)', textAlign: 'center', marginBottom: 14 }}>
-            Add <span className="mono">GOOGLE_CLIENT_ID</span> &amp; <span className="mono">GOOGLE_CLIENT_SECRET</span> in Vercel env to enable Google OAuth.
+          <p style={{ fontSize: '0.75rem', color: 'var(--ink-muted)', textAlign: 'center', marginBottom: 8 }}>
+            Optional: Add <span className="mono">GOOGLE_CLIENT_ID</span> &amp; <span className="mono">GOOGLE_CLIENT_SECRET</span> in Vercel env to enable Google OAuth.
           </p>
         )}
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, margin: '16px 0' }}>
-          <div style={{ flex: 1, height: 1, background: 'var(--border)' }} />
-          <span style={{ fontSize: '0.75rem', color: 'var(--ink-muted)', fontWeight: 700 }}>
-            ADMIN LOGIN
-          </span>
-          <div style={{ flex: 1, height: 1, background: 'var(--border)' }} />
-        </div>
-
-        <form onSubmit={handleAdminLogin} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-          <div className="field">
-            <label className="label">Admin Roll No or Email</label>
-            <input
-              className="input"
-              placeholder="ADMIN-01 or admin@drivequeue.local"
-              value={identifier}
-              onChange={(e) => setIdentifier(e.target.value)}
-              required
-            />
-          </div>
-          <div className="field">
-            <label className="label">Password</label>
-            <input
-              className="input"
-              type="password"
-              placeholder="••••••••"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-            />
-          </div>
-          <button type="submit" className="btn btn-dark" disabled={loading}>
-            <KeyRound size={15} />
-            <span>Sign In as Admin</span>
-          </button>
-          {demoEnabled && (
-            <button
-              type="button"
-              className="btn btn-ghost btn-sm"
-              onClick={() => {
-                setIdentifier('ADMIN-01')
-                setPassword('admin123')
-              }}
-            >
-              <ShieldCheck size={14} />
-              <span>Fill Demo Admin (ADMIN-01 / admin123)</span>
-            </button>
-          )}
-        </form>
-
-        {demoEnabled && (
-          <>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, margin: '16px 0' }}>
-              <div style={{ flex: 1, height: 1, background: 'var(--border)' }} />
-              <span style={{ fontSize: '0.75rem', color: 'var(--ink-muted)', fontWeight: 700 }}>
-                STUDENT QUICK VIEWER
-              </span>
-              <div style={{ flex: 1, height: 1, background: 'var(--border)' }} />
-            </div>
-
-            <form onSubmit={handleStudentQuickLogin} style={{ display: 'flex', gap: 8 }}>
-              <input
-                className="input mono"
-                placeholder="Roll No e.g. DL-004"
-                value={studentRoll}
-                onChange={(e) => setStudentRoll(e.target.value.toUpperCase())}
-              />
-              <button type="submit" className="btn btn-primary" disabled={loading}>
-                <UserCheck size={15} />
-                <span>Enter</span>
-              </button>
-            </form>
-          </>
-        )}
-
-        <div style={{ marginTop: 18, textAlign: 'center' }}>
+        <div style={{ marginTop: 12, textAlign: 'center' }}>
           <Link href="/" className="btn btn-ghost btn-sm">
             <LogIn size={14} />
             <span>Continue as Guest Viewer (Read-Only)</span>

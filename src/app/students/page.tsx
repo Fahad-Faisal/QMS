@@ -59,6 +59,7 @@ export default function StudentsPage() {
   const [showStudentModal, setShowStudentModal] = useState(false)
   const [fRoll, setFRoll] = useState('')
   const [fName, setFName] = useState('')
+  const [fFatherName, setFFatherName] = useState('')
   const [fPhone, setFPhone] = useState('')
   const [fEmail, setFEmail] = useState('')
   const [fShift, setFShift] = useState<ShiftType>('SHIFT_1')
@@ -117,6 +118,7 @@ export default function StudentsPage() {
     setEditingStudent(null)
     setFRoll('')
     setFName('')
+    setFFatherName('')
     setFPhone('')
     setFEmail('')
     setFShift('SHIFT_1')
@@ -129,6 +131,7 @@ export default function StudentsPage() {
     setEditingStudent(s)
     setFRoll(s.rollNo)
     setFName(s.name)
+    setFFatherName(s.fatherName || '')
     setFPhone(s.phone)
     setFEmail(s.email || '')
     setFShift(s.shift)
@@ -144,6 +147,7 @@ export default function StudentsPage() {
       const payload = {
         rollNo: fRoll.trim().toUpperCase(),
         name: fName.trim(),
+        fatherName: fFatherName.trim() || null,
         phone: fPhone.trim(),
         email: fEmail.trim() || null,
         shift: fShift,
@@ -372,7 +376,14 @@ export default function StudentsPage() {
                         }
                         alt={s.name}
                       />
-                      <span style={{ fontWeight: 700 }}>{s.name}</span>
+                      <div>
+                        <div style={{ fontWeight: 700 }}>{s.name}</div>
+                        {s.fatherName && (
+                          <div style={{ fontSize: '0.75rem', color: 'var(--ink-muted)' }}>
+                            S/O: {s.fatherName}
+                          </div>
+                        )}
+                      </div>
                     </div>
                   </td>
                   <td>
@@ -442,7 +453,7 @@ export default function StudentsPage() {
                   <label className="label">Roll No</label>
                   <input
                     className="input mono"
-                    placeholder="DL-051"
+                    placeholder="205"
                     value={fRoll}
                     onChange={(e) => setFRoll(e.target.value.toUpperCase())}
                     required
@@ -452,22 +463,33 @@ export default function StudentsPage() {
                   <label className="label">Phone Number</label>
                   <input
                     className="input mono"
-                    placeholder="+8801712345678"
+                    placeholder="01712345678"
                     value={fPhone}
                     onChange={(e) => setFPhone(e.target.value)}
                     required
                   />
                 </div>
               </div>
-              <div className="field">
-                <label className="label">Full Name</label>
-                <input
-                  className="input"
-                  placeholder="Student full name"
-                  value={fName}
-                  onChange={(e) => setFName(e.target.value)}
-                  required
-                />
+              <div className="grid-2">
+                <div className="field">
+                  <label className="label">Full Name</label>
+                  <input
+                    className="input"
+                    placeholder="Student full name"
+                    value={fName}
+                    onChange={(e) => setFName(e.target.value)}
+                    required
+                  />
+                </div>
+                <div className="field">
+                  <label className="label">Father Name</label>
+                  <input
+                    className="input"
+                    placeholder="Father's name"
+                    value={fFatherName}
+                    onChange={(e) => setFFatherName(e.target.value)}
+                  />
+                </div>
               </div>
               <div className="field">
                 <label className="label">Google Gmail (for Passwordless Google OAuth Login)</label>

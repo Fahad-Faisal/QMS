@@ -3,18 +3,20 @@ import * as XLSX from 'xlsx'
 export async function GET() {
   const sampleRows = [
     {
-      'Roll No': 'DL-051',
-      Name: 'Tariqul Islam',
-      Phone: '+8801712345678',
+      'Roll No': '205',
+      Name: 'TARIQUL ISLAM',
+      'Father Name': 'MD ABDUL KARIM',
+      'Mobile Number': '01712345678',
       Email: 'tariqul@gmail.com',
-      Shift: 'SHIFT_1',
+      Shift: 'SHIFT_2',
       Gender: 'MALE',
       'Avatar URL': '',
     },
     {
-      'Roll No': 'DL-052',
-      Name: 'Sabina Yasmin',
-      Phone: '+8801812345679',
+      'Roll No': '206',
+      Name: 'SABINA YASMIN',
+      'Father Name': 'MD HARUN RASHID',
+      'Mobile Number': '01812345679',
       Email: 'sabina@gmail.com',
       Shift: 'SHIFT_2',
       Gender: 'FEMALE',

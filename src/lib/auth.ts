@@ -10,6 +10,7 @@ export interface SessionUser {
   id: string
   rollNo: string
   name: string
+  fatherName?: string | null
   phone: string
   email: string | null
   avatarUrl: string | null
@@ -17,6 +18,28 @@ export interface SessionUser {
   shift: ShiftType
   role: UserRole
   isActive: boolean
+}
+
+export function getDefaultUserPassword(): string {
+  return process.env.DEFAULT_USER_PASSWORD || '123456'
+}
+
+export function getPhoneCandidates(raw: string): string[] {
+  const trimmed = raw.trim()
+  const digits = trimmed.replace(/[^\d]/g, '')
+  const set = new Set<string>()
+  if (trimmed) set.add(trimmed)
+  if (digits) {
+    set.add(digits)
+    if (digits.startsWith('880') && digits.length >= 11) {
+      set.add(digits.slice(2)) // e.g. 015...
+      set.add(`+${digits}`)
+    } else if (digits.startsWith('0') && digits.length === 11) {
+      set.add(`+88${digits}`)
+      set.add(`88${digits}`)
+    }
+  }
+  return Array.from(set)
 }
 
 function getSecretKey(): Uint8Array {

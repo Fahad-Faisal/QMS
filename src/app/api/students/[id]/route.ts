@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
+import bcrypt from 'bcryptjs'
 import { prisma } from '@/lib/prisma'
-import { requireAdmin } from '@/lib/auth'
+import { getDefaultUserPassword, requireAdmin } from '@/lib/auth'
 import type { Gender, ShiftType, UserRole } from '@prisma/client'
 
 export async function PATCH(
@@ -17,6 +18,7 @@ export async function PATCH(
     const body = (await request.json()) as {
       rollNo?: string
       name?: string
+      fatherName?: string | null
       phone?: string
       email?: string | null
       avatarUrl?: string | null
@@ -24,11 +26,13 @@ export async function PATCH(
       shift?: ShiftType
       role?: UserRole
       isActive?: boolean
+      resetPassword?: boolean
     }
 
     const data: Record<string, unknown> = {}
     if (body.rollNo !== undefined) data.rollNo = body.rollNo.trim().toUpperCase()
     if (body.name !== undefined) data.name = body.name.trim()
+    if (body.fatherName !== undefined) data.fatherName = body.fatherName?.trim() || null
     if (body.phone !== undefined) data.phone = body.phone.trim()
     if (body.email !== undefined) {
       data.email = body.email && body.email.trim() ? body.email.trim().toLowerCase() : null
@@ -38,6 +42,9 @@ export async function PATCH(
     if (body.shift !== undefined) data.shift = body.shift
     if (body.role !== undefined) data.role = body.role
     if (body.isActive !== undefined) data.isActive = body.isActive
+    if (body.resetPassword) {
+      data.passwordHash = await bcrypt.hash(getDefaultUserPassword(), 10)
+    }
 
     const updated = await prisma.user.update({
       where: { id },
@@ -46,6 +53,7 @@ export async function PATCH(
         id: true,
         rollNo: true,
         name: true,
+        fatherName: true,
         phone: true,
         email: true,
         avatarUrl: true,

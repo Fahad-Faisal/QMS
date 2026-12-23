@@ -9,6 +9,7 @@ export interface UserSummary {
   id: string
   rollNo: string
   name: string
+  fatherName?: string | null
   phone: string
   email: string | null
   avatarUrl: string | null
