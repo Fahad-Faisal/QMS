@@ -28,7 +28,10 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'User not found.' }, { status: 404 })
     }
 
-    if (dbUser.passwordHash && body.currentPassword) {
+    if (dbUser.passwordHash) {
+      if (!body.currentPassword) {
+        return NextResponse.json({ error: 'Current password is required.' }, { status: 400 })
+      }
       const ok = await bcrypt.compare(body.currentPassword, dbUser.passwordHash)
       if (!ok) {
         return NextResponse.json({ error: 'Current password is incorrect.' }, { status: 401 })

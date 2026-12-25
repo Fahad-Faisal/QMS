@@ -10,6 +10,8 @@ function LoginFormContent() {
   const searchParams = useSearchParams()
   const errorParam = searchParams.get('error')
   const emailParam = searchParams.get('email')
+  const nextRaw = searchParams.get('next') || '/'
+  const nextPath = nextRaw.startsWith('/') && !nextRaw.startsWith('//') ? nextRaw : '/'
 
   const [googleEnabled, setGoogleEnabled] = useState(false)
   const [demoEnabled, setDemoEnabled] = useState(true)
@@ -61,7 +63,7 @@ function LoginFormContent() {
       if (!res.ok) {
         setErrorMsg(data.error || `Sign-in failed (HTTP ${res.status})`)
       } else {
-        router.push('/')
+        router.push(nextPath)
         router.refresh()
       }
     } catch {
@@ -165,12 +167,12 @@ function LoginFormContent() {
                 type="button"
                 className="btn btn-outline btn-sm"
                 onClick={() => {
-                  setIdentifier('01700000000')
+                  setIdentifier('ADMIN-01')
                   setPassword('123456')
                 }}
               >
                 <ShieldCheck size={14} />
-                <span>Fill Admin (01700000000)</span>
+                <span>Fill Admin (ADMIN-01)</span>
               </button>
               <button
                 type="button"

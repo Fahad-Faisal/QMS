@@ -1,17 +1,19 @@
 'use client'
 
-import { Suspense, useEffect, useState } from 'react'
+import { Suspense, useCallback, useEffect, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import {
+  ArrowRight,
   CheckCircle2,
+  Lock,
+  LogIn,
   QrCode,
   ShieldAlert,
   UserCheck,
-  ArrowRight,
-  Lock,
 } from 'lucide-react'
 import { AppShell } from '@/components/AppShell'
+import { QrCameraScanner } from '@/components/QrCameraScanner'
 import { getOrCreateDeviceToken } from '@/lib/alerts'
 import { formatShortShift, type ShiftType, type UserSummary } from '@/lib/types'
 
@@ -22,7 +24,6 @@ interface CheckinQueueInfo {
   shift: ShiftType | null
   status: string
   minutesPerTurn: number
-  qrToken: string
   totalEntries: number
 }
 
@@ -47,12 +48,12 @@ function CheckInContent() {
   const urlToken = searchParams.get('token') || ''
 
   const [user, setUser] = useState<UserSummary | null>(null)
-  const [token, setToken] = useState(urlToken)
-  const [rollNo, setRollNo] = useState('')
+  const [authLoaded, setAuthLoaded] = useState(false)
+  const [scannedToken, setScannedToken] = useState(urlToken)
+  const [adminRollNo, setAdminRollNo] = useState('')
   const [queueInfo, setQueueInfo] = useState<CheckinQueueInfo | null>(null)
   const [tokenValid, setTokenValid] = useState(false)
   const [studentPreview, setStudentPreview] = useState<StudentPreview | null>(null)
-  const [lookupError, setLookupError] = useState('')
   const [submitError, setSubmitError] = useState('')
   const [confirmed, setConfirmed] = useState<{
     serialNo: number
@@ -66,40 +67,39 @@ function CheckInContent() {
       .then((r) => r.json())
       .then((d) => {
         setUser(d.user || null)
-        if (d.user?.role === 'STUDENT') {
-          setRollNo(d.user.rollNo)
-        }
+        setAuthLoaded(true)
       })
-      .catch(() => {})
+      .catch(() => setAuthLoaded(true))
   }, [])
 
-  // Fetch queue info & auto-fill student details as Roll No is entered
-  useEffect(() => {
-    const timer = window.setTimeout(async () => {
-      try {
-        const params = new URLSearchParams()
-        if (token.trim()) params.set('token', token.trim())
-        if (rollNo.trim()) params.set('rollNo', rollNo.trim().toUpperCase())
-
-        const res = await fetch(`/api/checkin?${params.toString()}`, { cache: 'no-store' })
-        const data = await res.json()
-        setQueueInfo(data.queue || null)
-        setTokenValid(Boolean(data.tokenValid))
-        setStudentPreview(data.studentPreview || null)
-        if (rollNo.trim().length >= 3 && !data.studentPreview) {
-          setLookupError(`No active student found for Roll No "${rollNo.trim().toUpperCase()}"`)
-        } else {
-          setLookupError('')
-        }
-      } catch {
-        setLookupError('Unable to verify Roll No right now.')
+  const inspectCheckin = useCallback(async () => {
+    if (!authLoaded || !user) return
+    try {
+      const params = new URLSearchParams()
+      if (scannedToken.trim()) params.set('token', scannedToken.trim())
+      if (user.role === 'ADMIN' && adminRollNo.trim()) {
+        params.set('rollNo', adminRollNo.trim().toUpperCase())
       }
-    }, 200)
-    return () => window.clearTimeout(timer)
-  }, [token, rollNo])
+
+      const res = await fetch(`/api/checkin?${params.toString()}`, { cache: 'no-store' })
+      if (!res.ok) return
+      const data = await res.json()
+      setQueueInfo(data.queue || null)
+      setTokenValid(Boolean(data.tokenValid))
+      setStudentPreview(data.studentPreview || null)
+    } catch {
+      // Ignore transient lookup failures
+    }
+  }, [authLoaded, user, scannedToken, adminRollNo])
+
+  useEffect(() => {
+    const t = window.setTimeout(inspectCheckin, 150)
+    return () => window.clearTimeout(t)
+  }, [inspectCheckin])
 
   async function handleCheckIn(e: React.FormEvent) {
     e.preventDefault()
+    if (!user) return
     setSubmitError('')
     setSubmitting(true)
     try {
@@ -108,20 +108,20 @@ function CheckInContent() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          token: token.trim() || undefined,
-          queueId: !token.trim() && user?.role === 'ADMIN' ? queueInfo?.id : undefined,
-          rollNo: rollNo.trim().toUpperCase(),
+          token: scannedToken.trim() || undefined,
+          queueId: !scannedToken.trim() && user.role === 'ADMIN' ? queueInfo?.id : undefined,
+          rollNo:
+            user.role === 'ADMIN'
+              ? adminRollNo.trim().toUpperCase()
+              : user.rollNo,
           deviceToken,
-          method: urlToken ? 'QR' : 'MANUAL',
+          method: user.role === 'ADMIN' ? 'ADMIN' : 'QR',
         }),
       })
       const data = await res.json()
       if (!res.ok) {
         setSubmitError(data.error || 'Could not complete check-in.')
       } else {
-        if (typeof window !== 'undefined') {
-          window.localStorage.setItem('drivequeue_last_roll', data.entry.student.rollNo)
-        }
         setConfirmed({
           serialNo: data.entry.serialNo,
           name: data.entry.student.name,
@@ -133,24 +133,50 @@ function CheckInContent() {
     }
   }
 
+  const nextParam = urlToken
+    ? `/checkin?token=${encodeURIComponent(urlToken)}`
+    : '/checkin'
+
   return (
     <AppShell user={user}>
       <div style={{ maxWidth: 560, margin: '0 auto' }}>
         <div className="section-header">
           <div>
-            <h1 className="page-title">Ground Check-In</h1>
+            <h1 className="page-title">QR Check-In</h1>
             <p className="page-subtitle">
-              Scan the session QR code or enter your Roll No for FCFS serial assignment
+              Log in to your account and physically scan today’s QR code shared by the Admin/Captain
             </p>
           </div>
         </div>
 
-        {confirmed ? (
+        {!authLoaded ? (
+          <div className="card card-pad" style={{ textAlign: 'center', padding: 36 }}>
+            Checking your session...
+          </div>
+        ) : !user ? (
+          /* Must Log In First */
+          <div className="card card-pad" style={{ textAlign: 'center', padding: '32px 22px' }}>
+            <Lock size={44} color="#1d4ed8" style={{ margin: '0 auto 12px' }} />
+            <h2 style={{ fontSize: '1.3rem', fontWeight: 800 }}>Sign In Required</h2>
+            <p style={{ fontSize: '0.9rem', color: 'var(--ink-secondary)', marginTop: 8, marginBottom: 18 }}>
+              Students cannot join a driving queue without logging into their account first.
+              {urlToken ? ' After signing in, your scanned QR session will be ready automatically.' : ''}
+            </p>
+            <Link
+              href={`/login?next=${encodeURIComponent(nextParam)}`}
+              className="btn btn-primary btn-lg"
+            >
+              <LogIn size={17} />
+              <span>Sign In With Mobile No &amp; Password</span>
+            </Link>
+          </div>
+        ) : confirmed ? (
+          /* Confirmed Check-in */
           <div className="card card-pad" style={{ textAlign: 'center', padding: '32px 24px' }}>
             <CheckCircle2 size={54} color="#059669" style={{ margin: '0 auto 12px' }} />
             <h2 style={{ fontSize: '1.45rem', fontWeight: 800 }}>You Are In The Queue!</h2>
             <p style={{ color: 'var(--ink-secondary)', marginTop: 6 }}>
-              {confirmed.name} ({confirmed.rollNo})
+              {confirmed.name} (Roll {confirmed.rollNo})
             </p>
             <div
               className="mono"
@@ -169,7 +195,7 @@ function CheckInContent() {
               Serial #{confirmed.serialNo}
             </div>
             <p style={{ fontSize: '0.86rem', color: 'var(--ink-muted)', marginBottom: 20 }}>
-              Stay on the Live Queue screen to track the countdown timer and receive turn-approaching alerts.
+              Keep the app open anywhere — you will receive real-time toast and banner warnings with your estimated time as your turn approaches.
             </p>
             <Link href="/" className="btn btn-primary btn-lg">
               <span>View Live Queue</span>
@@ -177,147 +203,198 @@ function CheckInContent() {
             </Link>
           </div>
         ) : (
-          <div className="card card-pad">
-            {/* Session Banner */}
-            {queueInfo ? (
+          <div className="card card-pad" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+            {/* Logged-in Student Profile OR Admin Roll Input */}
+            {user.role === 'STUDENT' ? (
               <div
                 style={{
-                  padding: 14,
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 12,
+                  padding: 12,
                   borderRadius: 12,
-                  background: 'var(--surface-muted)',
-                  border: '1px solid var(--border)',
-                  marginBottom: 16,
+                  background: 'var(--primary-soft)',
+                  border: '1px solid #bfdbfe',
                 }}
               >
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                  <div style={{ fontWeight: 800 }}>{queueInfo.title}</div>
-                  <span className={`badge ${tokenValid ? 'badge-emerald' : 'badge-amber'}`}>
-                    {tokenValid ? 'QR Verified' : 'Session Found'}
-                  </span>
-                </div>
-                <div style={{ fontSize: '0.8rem', color: 'var(--ink-secondary)', marginTop: 4 }}>
-                  {queueInfo.date} · {formatShortShift(queueInfo.shift)} · {queueInfo.minutesPerTurn} min/turn · {queueInfo.totalEntries} checked in
+                <img
+                  className="avatar-md"
+                  src={
+                    user.avatarUrl ||
+                    `/api/avatar?roll=${encodeURIComponent(user.rollNo)}&name=${encodeURIComponent(user.name)}`
+                  }
+                  alt={user.name}
+                />
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                    <span style={{ fontWeight: 800 }}>{user.name}</span>
+                    <span className="badge badge-blue mono">Roll {user.rollNo}</span>
+                  </div>
+                  <div style={{ fontSize: '0.8rem', color: 'var(--ink-secondary)' }}>
+                    {user.phone} · {formatShortShift(user.shift)}
+                  </div>
+                  {studentPreview?.alreadyInQueue && studentPreview.existingEntry && (
+                    <span className="badge badge-emerald" style={{ marginTop: 6 }}>
+                      Already Checked In · Serial #{studentPreview.existingEntry.serialNo} ({studentPreview.existingEntry.status})
+                    </span>
+                  )}
                 </div>
               </div>
             ) : (
               <div
                 style={{
-                  padding: 14,
+                  padding: 12,
                   borderRadius: 12,
-                  background: 'var(--amber-soft)',
-                  border: '1px solid var(--amber-border)',
-                  color: '#92400e',
-                  marginBottom: 16,
-                  fontSize: '0.86rem',
+                  background: 'var(--emerald-soft)',
+                  border: '1px solid var(--emerald-border)',
+                  fontSize: '0.84rem',
+                  color: '#065f46',
                 }}
               >
-                No active queue matched that code. Ask the instructor to open today’s queue or show the QR code.
+                <strong>Admin / Captain Mode:</strong> Add any student who doesn’t have mobile data by entering their Roll No below (or from the Live Queue board).
               </div>
             )}
 
-            <form onSubmit={handleCheckIn} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-              <div className="field">
-                <label className="label">
-                  Session QR Code Token {user?.role === 'ADMIN' ? '(Optional for Admin)' : '(From Ground QR)'}
-                </label>
-                <div style={{ position: 'relative' }}>
-                  <input
-                    className="input mono"
-                    placeholder="e.g. DRIVE-TODAY-01"
-                    value={token}
-                    onChange={(e) => setToken(e.target.value)}
-                    required={user?.role !== 'ADMIN'}
-                  />
-                </div>
-                <span style={{ fontSize: '0.75rem', color: 'var(--ink-muted)', display: 'flex', alignItems: 'center', gap: 5 }}>
-                  <Lock size={12} />
-                  Anti-cheat: Each phone/browser can check in one student per session.
-                </span>
-              </div>
-
-              <div className="field">
-                <label className="label">Student Roll Number (Auto-fills profile)</label>
-                <input
-                  className="input mono"
-                  placeholder="Enter Roll No e.g. DL-001 to DL-050"
-                  value={rollNo}
-                  onChange={(e) => setRollNo(e.target.value.toUpperCase())}
-                  disabled={user?.role === 'STUDENT'}
-                  required
-                />
-              </div>
-
-              {lookupError && (
-                <div style={{ fontSize: '0.82rem', color: 'var(--crimson)' }}>{lookupError}</div>
-              )}
-
-              {/* Auto-filled Student Card */}
-              {studentPreview && (
-                <div
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 12,
-                    padding: 14,
-                    borderRadius: 12,
-                    background: 'var(--primary-soft)',
-                    border: '1px solid #bfdbfe',
-                  }}
-                >
-                  <img
-                    className="avatar-md"
-                    src={
-                      studentPreview.avatarUrl ||
-                      `/api/avatar?roll=${encodeURIComponent(studentPreview.rollNo)}&name=${encodeURIComponent(studentPreview.name)}`
-                    }
-                    alt={studentPreview.name}
-                  />
-                  <div style={{ flex: 1 }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                      <span style={{ fontWeight: 800, fontSize: '1rem' }}>{studentPreview.name}</span>
-                      <span className="badge badge-blue mono">{studentPreview.rollNo}</span>
+            {/* Physical QR Scanner for Students */}
+            {user.role === 'STUDENT' && (
+              <div>
+                {tokenValid && queueInfo ? (
+                  <div
+                    style={{
+                      padding: 14,
+                      borderRadius: 12,
+                      background: 'var(--emerald-soft)',
+                      border: '1px solid var(--emerald-border)',
+                    }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                      <span style={{ fontWeight: 800, color: '#065f46' }}>{queueInfo.title}</span>
+                      <span className="badge badge-emerald">QR Verified</span>
                     </div>
-                    <div style={{ fontSize: '0.82rem', color: 'var(--ink-secondary)', marginTop: 2 }}>
-                      Phone: {studentPreview.phone} · {formatShortShift(studentPreview.shift)}
+                    <div style={{ fontSize: '0.8rem', color: '#065f46', marginTop: 4 }}>
+                      {queueInfo.date} · {formatShortShift(queueInfo.shift)} · {queueInfo.minutesPerTurn} min/turn · {queueInfo.totalEntries} in queue
                     </div>
-                    {studentPreview.alreadyInQueue && studentPreview.existingEntry && (
-                      <div style={{ marginTop: 6 }}>
-                        <span className="badge badge-emerald">
-                          Already Checked In · Serial #{studentPreview.existingEntry.serialNo} ({studentPreview.existingEntry.status})
-                        </span>
+                  </div>
+                ) : (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                    {scannedToken && !tokenValid && (
+                      <div
+                        style={{
+                          padding: 10,
+                          borderRadius: 10,
+                          background: 'var(--crimson-soft)',
+                          border: '1px solid var(--crimson-border)',
+                          color: '#991b1b',
+                          fontSize: '0.84rem',
+                        }}
+                      >
+                        The scanned QR code is expired or not for an open queue today. Please scan today’s active QR code from the Admin/Captain.
                       </div>
                     )}
+                    <QrCameraScanner
+                      onScanToken={(tok) => {
+                        setSubmitError('')
+                        setScannedToken(tok)
+                      }}
+                    />
                   </div>
-                </div>
-              )}
+                )}
+              </div>
+            )}
 
-              {submitError && (
-                <div
-                  style={{
-                    display: 'flex',
-                    alignItems: 'flex-start',
-                    gap: 8,
-                    padding: 12,
-                    borderRadius: 10,
-                    background: 'var(--crimson-soft)',
-                    border: '1px solid var(--crimson-border)',
-                    color: '#991b1b',
-                    fontSize: '0.84rem',
-                  }}
-                >
-                  <ShieldAlert size={18} style={{ flexShrink: 0, marginTop: 2 }} />
-                  <span>{submitError}</span>
+            {/* Admin Manual Roll Lookup Form */}
+            {user.role === 'ADMIN' && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                {queueInfo && (
+                  <div
+                    style={{
+                      padding: 12,
+                      borderRadius: 10,
+                      background: 'var(--surface-muted)',
+                      border: '1px solid var(--border)',
+                      fontSize: '0.84rem',
+                    }}
+                  >
+                    <strong>Active Session:</strong> {queueInfo.title} ({queueInfo.date})
+                  </div>
+                )}
+                <div className="field">
+                  <label className="label">Student Roll Number</label>
+                  <input
+                    className="input mono"
+                    placeholder="Enter Roll No e.g. 199 or 03"
+                    value={adminRollNo}
+                    onChange={(e) => setAdminRollNo(e.target.value.toUpperCase())}
+                  />
                 </div>
-              )}
+                {studentPreview && (
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 10,
+                      padding: 10,
+                      borderRadius: 10,
+                      background: 'var(--primary-soft)',
+                      border: '1px solid #bfdbfe',
+                    }}
+                  >
+                    <img
+                      className="avatar-md"
+                      src={
+                        studentPreview.avatarUrl ||
+                        `/api/avatar?roll=${encodeURIComponent(studentPreview.rollNo)}&name=${encodeURIComponent(studentPreview.name)}`
+                      }
+                      alt={studentPreview.name}
+                    />
+                    <div>
+                      <div style={{ fontWeight: 800 }}>
+                        {studentPreview.name} (Roll {studentPreview.rollNo})
+                      </div>
+                      <div style={{ fontSize: '0.8rem', color: 'var(--ink-secondary)' }}>
+                        {studentPreview.phone} · {formatShortShift(studentPreview.shift)}
+                      </div>
+                      {studentPreview.alreadyInQueue && studentPreview.existingEntry && (
+                        <span className="badge badge-amber" style={{ marginTop: 4 }}>
+                          Already Serial #{studentPreview.existingEntry.serialNo}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
 
+            {submitError && (
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'flex-start',
+                  gap: 8,
+                  padding: 12,
+                  borderRadius: 10,
+                  background: 'var(--crimson-soft)',
+                  border: '1px solid var(--crimson-border)',
+                  color: '#991b1b',
+                  fontSize: '0.84rem',
+                }}
+              >
+                <ShieldAlert size={18} style={{ flexShrink: 0, marginTop: 2 }} />
+                <span>{submitError}</span>
+              </div>
+            )}
+
+            <form onSubmit={handleCheckIn}>
               <button
                 type="submit"
                 className="btn btn-primary btn-lg"
+                style={{ width: '100%' }}
                 disabled={
                   submitting ||
-                  !studentPreview ||
-                  studentPreview.alreadyInQueue ||
-                  (!tokenValid && user?.role !== 'ADMIN')
+                  (user.role === 'STUDENT' &&
+                    (!tokenValid || Boolean(studentPreview?.alreadyInQueue))) ||
+                  (user.role === 'ADMIN' &&
+                    (!studentPreview || Boolean(studentPreview.alreadyInQueue) || !queueInfo))
                 }
               >
                 <UserCheck size={18} />
@@ -325,19 +402,12 @@ function CheckInContent() {
                   {submitting
                     ? 'Joining Queue...'
                     : studentPreview?.alreadyInQueue
-                    ? 'Already Added to Queue'
+                    ? 'Already in Today’s Queue'
+                    : user.role === 'STUDENT' && !tokenValid
+                    ? 'Scan Today’s QR Code First'
                     : 'Confirm & Join Queue (FCFS)'}
                 </span>
               </button>
-
-              {!user && (
-                <div style={{ textAlign: 'center', fontSize: '0.82rem', color: 'var(--ink-muted)' }}>
-                  Have Google OAuth linked?{' '}
-                  <Link href="/login" style={{ color: 'var(--primary)', fontWeight: 700 }}>
-                    Sign in to auto-fill your Roll No
-                  </Link>
-                </div>
-              )}
             </form>
           </div>
         )}

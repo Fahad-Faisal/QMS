@@ -1,12 +1,17 @@
 import { NextRequest, NextResponse } from 'next/server'
 import QRCode from 'qrcode'
 import { prisma } from '@/lib/prisma'
-import { getAppBaseUrl } from '@/lib/auth'
+import { getAppBaseUrl, requireAdmin } from '@/lib/auth'
 
 export async function GET(
   request: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
+  const auth = await requireAdmin()
+  if ('error' in auth) {
+    return NextResponse.json({ error: auth.error }, { status: auth.status })
+  }
+
   try {
     const { id } = await context.params
     const queue = await prisma.queueSession.findUnique({

@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import crypto from 'node:crypto'
 import { prisma } from '@/lib/prisma'
-import { requireAdmin } from '@/lib/auth'
+import { getCurrentUser, requireAdmin } from '@/lib/auth'
+import { fetchQueuesList } from '@/lib/queue-queries'
 import type { QueueStatus, ShiftType } from '@prisma/client'
 
 function generateQrToken() {
@@ -10,52 +11,23 @@ function generateQrToken() {
 
 export async function GET(request: NextRequest) {
   try {
+    const user = await getCurrentUser()
+    const isAdmin = user?.role === 'ADMIN'
     const { searchParams } = new URL(request.url)
     const date = searchParams.get('date')
     const statusParam = searchParams.get('status') as QueueStatus | null
     const shiftParam = searchParams.get('shift') as ShiftType | null
 
-    const where: Record<string, unknown> = {}
-    if (date) where.date = date
-    if (statusParam) where.status = statusParam
-    if (shiftParam) where.shift = shiftParam
-
-    const queues = await prisma.queueSession.findMany({
-      where,
-      orderBy: [{ date: 'desc' }, { createdAt: 'desc' }],
-      take: 25,
-      include: {
-        createdBy: {
-          select: { id: true, name: true, rollNo: true },
-        },
-        entries: {
-          orderBy: [{ serialNo: 'asc' }, { checkedInAt: 'asc' }],
-          include: {
-            student: {
-              select: {
-                id: true,
-                rollNo: true,
-                name: true,
-                phone: true,
-                avatarUrl: true,
-                gender: true,
-                shift: true,
-                role: true,
-              },
-            },
-          },
-        },
-        alerts: {
-          orderBy: { createdAt: 'desc' },
-          take: 15,
-          include: {
-            student: {
-              select: { id: true, rollNo: true, name: true },
-            },
-          },
-        },
-      },
+    const queuesRaw = await fetchQueuesList({
+      date,
+      status: statusParam,
+      shift: shiftParam,
     })
+
+    const queues = queuesRaw.map((q) => ({
+      ...q,
+      qrToken: isAdmin ? q.qrToken : '',
+    }))
 
     return NextResponse.json({
       queues,

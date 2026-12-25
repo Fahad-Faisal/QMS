@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import {
   Bell,
@@ -37,7 +37,6 @@ import {
 import {
   playChime,
   requestBrowserNotificationPermission,
-  triggerBrowserNotification,
 } from '@/lib/alerts'
 
 interface LiveQueueBoardProps {
@@ -75,7 +74,6 @@ export function LiveQueueBoard({
   const [tabFilter, setTabFilter] = useState<'ACTIVE' | 'DONE' | 'ALL'>('ALL')
   const [soundEnabled, setSoundEnabled] = useState(true)
   const [notifPermission, setNotifPermission] = useState<string>('default')
-  const [rememberedRoll, setRememberedRoll] = useState<string>('')
   const [toast, setToast] = useState<{ msg: string; error?: boolean } | null>(null)
   const [busyAction, setBusyAction] = useState<string | null>(null)
 
@@ -106,7 +104,6 @@ export function LiveQueueBoard({
   const [editMinutes, setEditMinutes] = useState(10)
   const [editStatus, setEditStatus] = useState<QueueStatus>('ACTIVE')
 
-  const lastAlertIdRef = useRef<string | null>(null)
   const isAdmin = user?.role === 'ADMIN'
 
   const showToast = useCallback((msg: string, error = false) => {
@@ -121,36 +118,34 @@ export function LiveQueueBoard({
       if ('Notification' in window) {
         setNotifPermission(Notification.permission)
       }
-      setRememberedRoll(window.localStorage.getItem('drivequeue_last_roll') || '')
     }, 0)
     return () => window.clearTimeout(t)
   }, [])
 
   const refreshQueues = useCallback(async () => {
-    try {
-      const res = await fetch('/api/queues', { cache: 'no-store' })
-      if (!res.ok) return
-      const data = (await res.json()) as { queues: QueueSessionDTO[]; serverTime: string }
-      setQueues(data.queues)
-      setClockOffsetMs(new Date(data.serverTime).getTime() - Date.now())
-      setSelectedQueueId((prev) => {
-        if (prev && data.queues.some((q) => q.id === prev)) return prev
-        const active = data.queues.find((q) => q.status === 'ACTIVE' || q.status === 'OPEN')
-        return active?.id || data.queues[0]?.id || ''
-      })
-    } catch {
-      // Ignore transient network errors during polling
-    }
+    window.dispatchEvent(new Event('drivequeue:force-sync'))
   }, [])
 
   useEffect(() => {
-    const id = window.setInterval(refreshQueues, 2500)
+    const onSseUpdate = (evt: Event) => {
+      const payload = (evt as CustomEvent<{ queues: QueueSessionDTO[]; serverTime: string }>).detail
+      if (!payload) return
+      setQueues(payload.queues)
+      setClockOffsetMs(new Date(payload.serverTime).getTime() - Date.now())
+      setSelectedQueueId((prev) => {
+        if (prev && payload.queues.some((q) => q.id === prev)) return prev
+        const active = payload.queues.find((q) => q.status === 'ACTIVE' || q.status === 'OPEN')
+        return active?.id || payload.queues[0]?.id || ''
+      })
+    }
+
+    window.addEventListener('drivequeue:sse-update', onSseUpdate)
     const tickId = window.setInterval(() => setNowMs(Date.now()), 1000)
     return () => {
-      window.clearInterval(id)
+      window.removeEventListener('drivequeue:sse-update', onSseUpdate)
       window.clearInterval(tickId)
     }
-  }, [refreshQueues])
+  }, [])
 
   const activeQueue = useMemo(
     () => queues.find((q) => q.id === selectedQueueId) || queues[0] || null,
@@ -177,40 +172,7 @@ export function LiveQueueBoard({
     [activeQueue]
   )
 
-  const watchedRoll = user?.role === 'STUDENT' ? user.rollNo : rememberedRoll
-
-  const myEntry = useMemo(() => {
-    if (!activeQueue || !watchedRoll) return null
-    return (
-      activeQueue.entries.find(
-        (e) => e.student.rollNo.toUpperCase() === watchedRoll.toUpperCase()
-      ) || null
-    )
-  }, [activeQueue, watchedRoll])
-
-  const myWaitingIndex = useMemo(() => {
-    if (!myEntry || myEntry.status !== 'WAITING') return -1
-    return waitingList.findIndex((e) => e.id === myEntry.id)
-  }, [myEntry, waitingList])
-
-  const myLatestAlert = useMemo(() => {
-    if (!activeQueue || !myEntry) return null
-    return (
-      activeQueue.alerts.find((a) => a.entryId === myEntry.id && !a.acknowledged) || null
-    )
-  }, [activeQueue, myEntry])
-
-  // Trigger chime & browser notification when a new alert arrives for this student
-  useEffect(() => {
-    if (!myLatestAlert) return
-    if (lastAlertIdRef.current !== myLatestAlert.id) {
-      lastAlertIdRef.current = myLatestAlert.id
-      if (soundEnabled) {
-        playChime(myLatestAlert.positionAhead === 1)
-      }
-      triggerBrowserNotification('DriveQueue — Your Turn is Approaching!', myLatestAlert.message)
-    }
-  }, [myLatestAlert, soundEnabled])
+  const watchedRoll = user?.role === 'STUDENT' ? user.rollNo : ''
 
   // Quick student lookup as Admin types Roll No
   useEffect(() => {
@@ -403,15 +365,6 @@ export function LiveQueueBoard({
     }
   }
 
-  async function acknowledgeAlert(alertId: string) {
-    await fetch('/api/alerts/ack', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ alertId }),
-    })
-    await refreshQueues()
-  }
-
   async function enableAlerts() {
     const perm = await requestBrowserNotificationPermission()
     setNotifPermission(perm)
@@ -483,15 +436,14 @@ export function LiveQueueBoard({
             <span>{notifPermission === 'granted' ? 'Alerts On' : 'Enable Alerts'}</span>
           </button>
 
-          {activeQueue && (
-            <button type="button" className="btn btn-outline btn-sm" onClick={openQrModal}>
-              <QrCode size={15} />
-              <span>Session QR</span>
-            </button>
-          )}
-
           {isAdmin && (
             <>
+              {activeQueue && (
+                <button type="button" className="btn btn-outline btn-sm" onClick={openQrModal}>
+                  <QrCode size={15} />
+                  <span>Session QR</span>
+                </button>
+              )}
               {activeQueue && (
                 <button type="button" className="btn btn-outline btn-sm" onClick={openEditModal}>
                   <Edit3 size={15} />
@@ -510,44 +462,6 @@ export function LiveQueueBoard({
           )}
         </div>
       </div>
-
-      {/* Personalized Approaching Turn Alert Banner */}
-      {(myLatestAlert || (myEntry && myEntry.status === 'WAITING' && myWaitingIndex >= 0 && myWaitingIndex < 3)) && (
-        <div
-          className={`alert-banner ${
-            myWaitingIndex === 0 || myLatestAlert?.positionAhead === 1 ? 'urgent' : ''
-          }`}
-          role="status"
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-            <BellRing size={22} />
-            <div>
-              <div style={{ fontWeight: 800, fontSize: '0.96rem' }}>
-                {myLatestAlert
-                  ? myLatestAlert.message
-                  : myWaitingIndex === 0
-                  ? `You are UP NEXT (${myEntry?.student.name} · Serial #${myEntry?.serialNo})!`
-                  : `Approaching Turn: #${myWaitingIndex + 1} in waiting line (Serial #${myEntry?.serialNo})`}
-              </div>
-              <div style={{ fontSize: '0.82rem', opacity: 0.86 }}>
-                Estimated wait:{' '}
-                {myWaitingIndex <= 0
-                  ? 'Please stand by near the driving car.'
-                  : `~${myWaitingIndex * (activeQueue?.minutesPerTurn || 10)} min`}
-              </div>
-            </div>
-          </div>
-          {myLatestAlert && (
-            <button
-              type="button"
-              className="btn btn-outline btn-sm"
-              onClick={() => acknowledgeAlert(myLatestAlert.id)}
-            >
-              Got it
-            </button>
-          )}
-        </div>
-      )}
 
       {!activeQueue ? (
         <div className="card card-pad empty-state">
@@ -852,59 +766,50 @@ export function LiveQueueBoard({
                               }
                               alt={entry.student.name}
                             />
-                            <div style={{ minWidth: 0 }}>
-                              <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                                <span style={{ fontWeight: 700, fontSize: '0.94rem' }}>
+                            <div style={{ minWidth: 0, flex: 1 }}>
+                              <div className="queue-row-title-line">
+                                <span className="queue-row-name">
                                   {entry.student.name}
                                 </span>
                                 <span className="badge badge-slate mono">{entry.student.rollNo}</span>
-                                <span className="badge badge-slate">{formatShortShift(entry.student.shift)}</span>
                                 {isMe && <span className="badge badge-blue">You</span>}
                                 {entry.status === 'IN_PROGRESS' && (
-                                  <span className="badge badge-emerald">Driving Now</span>
+                                  <span className="badge badge-emerald">Driving</span>
                                 )}
                                 {entry.status === 'COMPLETED' && (
                                   <span className="badge badge-emerald">
-                                    <CheckCircle2 size={12} /> Done
+                                    <CheckCircle2 size={11} /> Done
                                   </span>
                                 )}
                                 {entry.status === 'SKIPPED' && (
-                                  <span className="badge badge-amber">Absent / Skipped</span>
+                                  <span className="badge badge-amber">Skipped</span>
                                 )}
                                 {entry.status === 'WAITING' && entry.notifiedAt && (
                                   <span className="badge badge-amber">
-                                    <Bell size={12} /> Notified
+                                    <Bell size={11} /> Soon
                                   </span>
                                 )}
                               </div>
 
-                              <div
-                                style={{
-                                  fontSize: '0.79rem',
-                                  color: 'var(--ink-muted)',
-                                  marginTop: 3,
-                                  display: 'flex',
-                                  flexWrap: 'wrap',
-                                  gap: 10,
-                                }}
-                              >
-                                <span>Check-in: {formatShortClock(entry.checkedInAt)} ({entry.checkInMethod})</span>
+                              <div className="queue-row-meta">
+                                <span>{formatShortShift(entry.student.shift)}</span>
+                                <span>· {formatShortClock(entry.checkedInAt)} ({entry.checkInMethod})</span>
                                 {entry.status === 'WAITING' && waitPos >= 0 && (
                                   <span>
-                                    Est. wait: {waitPos === 0 ? 'Next up' : `~${waitPos * activeQueue.minutesPerTurn}m`}
+                                    · {waitPos === 0 ? 'Next up' : `~${waitPos * activeQueue.minutesPerTurn}m`}
                                   </span>
                                 )}
                                 {entry.status === 'COMPLETED' && entry.durationSeconds !== null && (
                                   <span className="mono">
-                                    Took {formatDuration(entry.durationSeconds)}
+                                    · {formatDuration(entry.durationSeconds)}
                                     {isOvertime && (
-                                      <strong style={{ color: '#dc2626', marginLeft: 6 }}>
-                                        (+{formatDuration(entry.overtimeSeconds ?? 0)} overtime)
+                                      <strong style={{ color: '#dc2626', marginLeft: 4 }}>
+                                        (+{formatDuration(entry.overtimeSeconds ?? 0)})
                                       </strong>
                                     )}
                                   </span>
                                 )}
-                                {entry.notes && <span>· {entry.notes}</span>}
+                                {entry.notes && <span className="hide-xs">· {entry.notes}</span>}
                               </div>
                             </div>
                           </div>
@@ -1019,13 +924,13 @@ export function LiveQueueBoard({
                       <h3 style={{ fontSize: '1rem', fontWeight: 800 }}>Manual Roll No Check-In</h3>
                     </div>
                     <p style={{ fontSize: '0.82rem', color: 'var(--ink-secondary)', marginBottom: 12 }}>
-                      Enter a student Roll No (e.g. <span className="mono">DL-008</span>) to auto-fill details and append them to the queue.
+                      Enter a student Roll No (e.g. <span className="mono">199</span>) to add students who don’t have mobile data.
                     </p>
                     <form onSubmit={handleQuickAdd} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                       <div style={{ display: 'flex', gap: 8 }}>
                         <input
                           className="input mono"
-                          placeholder="DL-008"
+                          placeholder="199"
                           value={quickRoll}
                           onChange={(e) => {
                             const val = e.target.value.toUpperCase()
@@ -1095,15 +1000,15 @@ export function LiveQueueBoard({
                     <h3 style={{ fontSize: '1rem', fontWeight: 800 }}>Join This Queue</h3>
                   </div>
                   <p style={{ fontSize: '0.84rem', color: 'var(--ink-secondary)', marginBottom: 14 }}>
-                    Arrived at the driving ground? Scan the instructor’s QR code or open Check-In with your Roll No to claim your FCFS serial spot.
+                    Log in to your account and physically scan today’s QR code shared by the Admin/Captain to claim your FCFS spot.
                   </p>
                   <Link
-                    href={`/checkin?token=${encodeURIComponent(activeQueue.qrToken)}`}
+                    href="/checkin"
                     className="btn btn-primary"
                     style={{ width: '100%' }}
                   >
                     <QrCode size={16} />
-                    <span>Open Check-In</span>
+                    <span>Open QR Scanner Check-In</span>
                   </Link>
                 </div>
               )}

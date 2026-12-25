@@ -48,7 +48,7 @@ export default async function HomePage() {
     startTime: q.startTime.toISOString(),
     estimatedEndTime: q.estimatedEndTime.toISOString(),
     minutesPerTurn: q.minutesPerTurn,
-    qrToken: q.qrToken,
+    qrToken: isAdmin ? q.qrToken : '',
     status: q.status,
     createdAt: q.createdAt.toISOString(),
     entries: q.entries.map((e) => ({
