@@ -84,12 +84,12 @@ export function SiteWideTurnMonitor({ user }: SiteWideTurnMonitorProps) {
   }, [])
 
   const studentStatus = useMemo(() => {
-    if (!user || user.role !== 'STUDENT') return null
+    if (!user || user.role === 'ADMIN') return null
 
     const activeQueue =
       queues.find(
         (q) =>
-          (q.status === 'ACTIVE' || q.status === 'OPEN') &&
+          q.status === 'ACTIVE' &&
           q.entries.some((e) => e.studentId === user.id)
       ) || null
 
@@ -121,11 +121,14 @@ export function SiteWideTurnMonitor({ user }: SiteWideTurnMonitorProps) {
 
     let currentDriverRemainingMin = 0
     if (currentDriver?.turnStartedAt) {
+      const effectiveNowMs = currentDriver.pausedAt
+        ? new Date(currentDriver.pausedAt).getTime()
+        : nowMs + clockOffsetMs
       const elapsedSec = Math.max(
         0,
         Math.floor(
-          (nowMs + clockOffsetMs - new Date(currentDriver.turnStartedAt).getTime()) / 1000
-        )
+          (effectiveNowMs - new Date(currentDriver.turnStartedAt).getTime()) / 1000
+        ) - (currentDriver.pausedSeconds || 0)
       )
       const remSec = Math.max(0, currentDriver.allocatedSeconds - elapsedSec)
       currentDriverRemainingMin = Math.ceil(remSec / 60)

@@ -116,6 +116,19 @@ export async function requireAdmin(): Promise<{ user: SessionUser } | { error: s
   return { user }
 }
 
+export async function requireQueueManager(): Promise<
+  { user: SessionUser } | { error: string; status: number }
+> {
+  const user = await getCurrentUser()
+  if (!user) {
+    return { error: 'Authentication required. Please sign in first.', status: 401 }
+  }
+  if (user.role !== 'ADMIN' && user.role !== 'MODERATOR') {
+    return { error: 'Forbidden. Only Admin or Moderator can manage the queue.', status: 403 }
+  }
+  return { user }
+}
+
 export function isGoogleOAuthConfigured(): boolean {
   return Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET)
 }

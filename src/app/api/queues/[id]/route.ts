@@ -98,6 +98,9 @@ export async function PATCH(
       data.minutesPerTurn = nextMinutes
     }
 
+    const wasNotActive = existing.status !== 'ACTIVE'
+    const becomingActive = body.status === 'ACTIVE' && wasNotActive
+
     const updated = await prisma.$transaction(async (tx) => {
       const q = await tx.queueSession.update({
         where: { id },
@@ -109,6 +112,42 @@ export async function PATCH(
           where: { queueId: id, status: 'WAITING' },
           data: { allocatedSeconds: nextMinutes * 60 },
         })
+      }
+
+      if (becomingActive) {
+        const now = new Date()
+        const topWaiting = await tx.queueEntry.findMany({
+          where: { queueId: id, status: 'WAITING' },
+          orderBy: [{ serialNo: 'asc' }, { checkedInAt: 'asc' }],
+          take: 3,
+          include: {
+            student: { select: { id: true, name: true, rollNo: true } },
+          },
+        })
+
+        for (let i = 0; i < topWaiting.length; i++) {
+          const item = topWaiting[i]
+          const pos = i + 1
+          const msg =
+            pos === 1
+              ? `Queue Started! UP NEXT (#1): ${item.student.name}, please proceed near the training car.`
+              : `Queue Started! Turn Approaching (#${pos} in line): ${item.student.name}, get ready!`
+
+          await tx.queueEntry.update({
+            where: { id: item.id },
+            data: { notifiedAt: now, notifyMessage: msg },
+          })
+
+          await tx.turnAlert.create({
+            data: {
+              queueId: id,
+              entryId: item.id,
+              studentId: item.studentId,
+              positionAhead: pos,
+              message: msg,
+            },
+          })
+        }
       }
 
       return tx.queueSession.findUnique({

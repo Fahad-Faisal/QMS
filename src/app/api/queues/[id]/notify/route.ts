@@ -1,18 +1,29 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
-import { requireAdmin } from '@/lib/auth'
+import { requireQueueManager } from '@/lib/auth'
 
 export async function POST(
   request: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
-  const auth = await requireAdmin()
+  const auth = await requireQueueManager()
   if ('error' in auth) {
     return NextResponse.json({ error: auth.error }, { status: auth.status })
   }
 
   try {
     const { id: queueId } = await context.params
+    const queue = await prisma.queueSession.findUnique({ where: { id: queueId } })
+    if (!queue) {
+      return NextResponse.json({ error: 'Queue session not found.' }, { status: 404 })
+    }
+    if (queue.status !== 'ACTIVE') {
+      return NextResponse.json(
+        { error: 'Queue has not started yet. Admin must press "Start Queue" first.' },
+        { status: 400 }
+      )
+    }
+
     const body = (await request.json()) as {
       count?: number
       entryId?: string

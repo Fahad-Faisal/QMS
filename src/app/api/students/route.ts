@@ -60,11 +60,12 @@ export async function GET(request: NextRequest) {
 
     const stats = {
       total: users.length,
-      students: users.filter((u) => u.role === 'STUDENT').length,
-      shift1: users.filter((u) => u.role === 'STUDENT' && u.shift === 'SHIFT_1').length,
-      shift2: users.filter((u) => u.role === 'STUDENT' && u.shift === 'SHIFT_2').length,
-      female: users.filter((u) => u.role === 'STUDENT' && u.gender === 'FEMALE').length,
-      male: users.filter((u) => u.role === 'STUDENT' && u.gender === 'MALE').length,
+      students: users.filter((u) => u.role !== 'ADMIN').length,
+      shift1: users.filter((u) => u.role !== 'ADMIN' && u.shift === 'SHIFT_1').length,
+      shift2: users.filter((u) => u.role !== 'ADMIN' && u.shift === 'SHIFT_2').length,
+      female: users.filter((u) => u.role !== 'ADMIN' && u.gender === 'FEMALE').length,
+      male: users.filter((u) => u.role !== 'ADMIN' && u.gender === 'MALE').length,
+      moderators: users.filter((u) => u.role === 'MODERATOR').length,
     }
 
     return NextResponse.json({ users: sanitized, stats })
@@ -107,7 +108,8 @@ export async function POST(request: NextRequest) {
     const gender: Gender =
       body.gender === 'FEMALE' || body.gender === 'OTHER' ? body.gender : 'MALE'
     const shift: ShiftType = body.shift === 'SHIFT_2' ? 'SHIFT_2' : 'SHIFT_1'
-    const role: UserRole = body.role === 'ADMIN' ? 'ADMIN' : 'STUDENT'
+    const role: UserRole =
+      body.role === 'ADMIN' ? 'ADMIN' : body.role === 'MODERATOR' ? 'MODERATOR' : 'STUDENT'
     const email = body.email?.trim() ? body.email.trim().toLowerCase() : null
     const fatherName = body.fatherName?.trim() || null
     const avatarUrl =

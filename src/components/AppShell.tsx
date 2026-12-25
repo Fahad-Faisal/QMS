@@ -138,11 +138,19 @@ export function AppShell({ user, children }: AppShellProps) {
                   <div className="user-pill-meta">
                     <span className="user-pill-name">{user.name}</span>
                     <span className="user-pill-role">
-                      {user.role === 'ADMIN' ? 'Admin · Full Access' : `Roll ${user.rollNo} · Viewer`}
+                      {user.role === 'ADMIN'
+                        ? 'Admin · Full Access'
+                        : user.role === 'MODERATOR'
+                        ? `Roll ${user.rollNo} · Moderator`
+                        : `Roll ${user.rollNo} · Viewer`}
                     </span>
                   </div>
-                  {user.role === 'ADMIN' && (
-                    <ShieldCheck size={16} color="#059669" aria-label="Admin" />
+                  {(user.role === 'ADMIN' || user.role === 'MODERATOR') && (
+                    <ShieldCheck
+                      size={16}
+                      color={user.role === 'ADMIN' ? '#059669' : '#2563eb'}
+                      aria-label={user.role === 'ADMIN' ? 'Admin' : 'Moderator'}
+                    />
                   )}
                 </div>
                 <button

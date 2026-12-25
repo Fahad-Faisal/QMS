@@ -666,6 +666,18 @@ textarea {
   border-color: #7dd3fc;
 }
 
+.queue-row.is-driving {
+  border: 2px solid var(--emerald);
+  background: linear-gradient(90deg, #ecfdf5 0%, #ffffff 70%);
+  box-shadow: 0 4px 16px rgba(5, 150, 105, 0.12);
+}
+
+.queue-row.is-driving-paused {
+  border: 2px solid var(--amber);
+  background: linear-gradient(90deg, #fffbeb 0%, #ffffff 70%);
+  box-shadow: 0 4px 16px rgba(217, 119, 6, 0.12);
+}
+
 .queue-row.is-notified {
   border-color: var(--amber);
   background: #fffdf5;
@@ -674,6 +686,27 @@ textarea {
 .queue-row.is-done {
   opacity: 0.78;
   background: var(--surface-muted);
+}
+
+.drag-handle {
+  cursor: grab;
+  touch-action: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ink-muted);
+  padding: 4px 2px;
+  border-radius: 6px;
+  flex-shrink: 0;
+}
+
+.drag-handle:hover {
+  background: var(--bg);
+  color: var(--ink);
+}
+
+.drag-handle:active {
+  cursor: grabbing;
 }
 
 .queue-row-left {

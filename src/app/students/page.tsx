@@ -7,6 +7,7 @@ import {
   FileSpreadsheet,
   Plus,
   Search,
+  Shield,
   ShieldCheck,
   Trash2,
   Upload,
@@ -16,6 +17,7 @@ import {
   formatShortShift,
   type Gender,
   type ShiftType,
+  type UserRole,
   type UserSummary,
 } from '@/lib/types'
 
@@ -26,6 +28,7 @@ interface StudentStats {
   shift2: number
   female: number
   male: number
+  moderators?: number
 }
 
 interface PreviewImportRow {
@@ -47,6 +50,7 @@ export default function StudentsPage() {
     shift2: 0,
     female: 0,
     male: 0,
+    moderators: 0,
   })
   const [search, setSearch] = useState('')
   const [shiftFilter, setShiftFilter] = useState<ShiftType | 'ALL'>('ALL')
@@ -64,6 +68,7 @@ export default function StudentsPage() {
   const [fEmail, setFEmail] = useState('')
   const [fShift, setFShift] = useState<ShiftType>('SHIFT_1')
   const [fGender, setFGender] = useState<Gender>('MALE')
+  const [fRole, setFRole] = useState<UserRole>('STUDENT')
   const [fAvatar, setFAvatar] = useState('')
   const [saving, setSaving] = useState(false)
 
@@ -123,6 +128,7 @@ export default function StudentsPage() {
     setFEmail('')
     setFShift('SHIFT_1')
     setFGender('MALE')
+    setFRole('STUDENT')
     setFAvatar('')
     setShowStudentModal(true)
   }
@@ -136,6 +142,7 @@ export default function StudentsPage() {
     setFEmail(s.email || '')
     setFShift(s.shift)
     setFGender(s.gender)
+    setFRole(s.role)
     setFAvatar(s.avatarUrl || '')
     setShowStudentModal(true)
   }
@@ -152,6 +159,7 @@ export default function StudentsPage() {
         email: fEmail.trim() || null,
         shift: fShift,
         gender: fGender,
+        role: editingStudent?.role === 'ADMIN' ? 'ADMIN' : fRole,
         avatarUrl: fAvatar.trim() || null,
       }
 
@@ -405,6 +413,10 @@ export default function StudentsPage() {
                       <span className="badge badge-emerald">
                         <ShieldCheck size={12} /> Admin
                       </span>
+                    ) : s.role === 'MODERATOR' ? (
+                      <span className="badge badge-blue">
+                        <Shield size={12} /> Moderator
+                      </span>
                     ) : (
                       <span className="badge badge-slate">Student</span>
                     )}
@@ -416,10 +428,45 @@ export default function StudentsPage() {
                           type="button"
                           className="btn btn-outline btn-sm"
                           onClick={() => openEditModal(s)}
-                          title="Edit student / attach Gmail"
+                          title="Edit student / attach Gmail / change role"
                         >
                           <Edit3 size={13} />
                         </button>
+                        {s.role !== 'ADMIN' && (
+                          <button
+                            type="button"
+                            className={`btn btn-sm ${
+                              s.role === 'MODERATOR' ? 'btn-primary' : 'btn-outline'
+                            }`}
+                            onClick={async () => {
+                              const nextRole: UserRole =
+                                s.role === 'MODERATOR' ? 'STUDENT' : 'MODERATOR'
+                              const res = await fetch(`/api/students/${s.id}`, {
+                                method: 'PATCH',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({ role: nextRole }),
+                              })
+                              if (res.ok) {
+                                await loadStudents()
+                                showToast(
+                                  nextRole === 'MODERATOR'
+                                    ? `${s.name} assigned as Queue Moderator!`
+                                    : `${s.name} returned to Student viewer`
+                                )
+                              } else {
+                                showToast('Could not update role', true)
+                              }
+                            }}
+                            title={
+                              s.role === 'MODERATOR'
+                                ? 'Revoke Moderator role'
+                                : 'Assign as Queue Moderator'
+                            }
+                          >
+                            <Shield size={13} />
+                            <span>{s.role === 'MODERATOR' ? 'Mod' : 'Make Mod'}</span>
+                          </button>
+                        )}
                         {s.role !== 'ADMIN' && (
                           <button
                             type="button"
@@ -501,7 +548,7 @@ export default function StudentsPage() {
                   onChange={(e) => setFEmail(e.target.value)}
                 />
               </div>
-              <div className="grid-2">
+              <div className="grid-3">
                 <div className="field">
                   <label className="label">Shift</label>
                   <select
@@ -525,6 +572,19 @@ export default function StudentsPage() {
                     <option value="OTHER">Other</option>
                   </select>
                 </div>
+                {editingStudent?.role !== 'ADMIN' && (
+                  <div className="field">
+                    <label className="label">Queue Access Role</label>
+                    <select
+                      className="select"
+                      value={fRole}
+                      onChange={(e) => setFRole(e.target.value as UserRole)}
+                    >
+                      <option value="STUDENT">Student (Viewer)</option>
+                      <option value="MODERATOR">Moderator (Manage Queue)</option>
+                    </select>
+                  </div>
+                )}
               </div>
               <div className="field">
                 <label className="label">Avatar URL (Optional — auto-generated if empty)</label>

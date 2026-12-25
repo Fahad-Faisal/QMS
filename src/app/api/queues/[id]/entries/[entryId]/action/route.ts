@@ -1,20 +1,34 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
-import { requireAdmin } from '@/lib/auth'
+import { requireQueueManager } from '@/lib/auth'
 
 type QueueAction =
   | 'START'
+  | 'PAUSE_TIMER'
+  | 'RESUME_TIMER'
   | 'STOP_FINISH'
   | 'FINISH_AND_NEXT'
   | 'MOVE_TO_BOTTOM'
   | 'MARK_SKIPPED'
   | 'REMOVE'
 
+function computeElapsedSeconds(
+  startAt: Date,
+  pausedAt: Date | null,
+  pausedSeconds: number,
+  now: Date
+): number {
+  const extraPause = pausedAt
+    ? Math.max(0, Math.round((now.getTime() - pausedAt.getTime()) / 1000))
+    : 0
+  return Math.max(1, Math.round((now.getTime() - startAt.getTime()) / 1000) - (pausedSeconds + extraPause))
+}
+
 export async function POST(
   request: NextRequest,
   context: { params: Promise<{ id: string; entryId: string }> }
 ) {
-  const auth = await requireAdmin()
+  const auth = await requireQueueManager()
   if ('error' in auth) {
     return NextResponse.json({ error: auth.error }, { status: auth.status })
   }
@@ -25,6 +39,13 @@ export async function POST(
       action: QueueAction
       notes?: string
       autoFinishCurrent?: boolean
+    }
+
+    if (body.action === 'REMOVE' && auth.user.role !== 'ADMIN') {
+      return NextResponse.json(
+        { error: 'Only Admin can remove entries from the queue.' },
+        { status: 403 }
+      )
     }
 
     const queue = await prisma.queueSession.findUnique({ where: { id: queueId } })
@@ -44,6 +65,13 @@ export async function POST(
     const now = new Date()
 
     if (body.action === 'START') {
+      if (queue.status !== 'ACTIVE') {
+        return NextResponse.json(
+          { error: 'Queue has not started yet. Admin must press "Start Queue" first.' },
+          { status: 400 }
+        )
+      }
+
       await prisma.$transaction(async (tx) => {
         const currentActive = await tx.queueEntry.findFirst({
           where: { queueId, status: 'IN_PROGRESS', id: { not: entryId } },
@@ -54,13 +82,19 @@ export async function POST(
             throw new Error('ANOTHER_ACTIVE')
           }
           const startAt = currentActive.turnStartedAt ?? now
-          const dur = Math.max(1, Math.round((now.getTime() - startAt.getTime()) / 1000))
+          const dur = computeElapsedSeconds(
+            startAt,
+            currentActive.pausedAt,
+            currentActive.pausedSeconds,
+            now
+          )
           const over = Math.max(0, dur - currentActive.allocatedSeconds)
           await tx.queueEntry.update({
             where: { id: currentActive.id },
             data: {
               status: 'COMPLETED',
               turnEndedAt: now,
+              pausedAt: null,
               durationSeconds: dur,
               overtimeSeconds: over,
             },
@@ -73,13 +107,10 @@ export async function POST(
             status: 'IN_PROGRESS',
             turnStartedAt: now,
             turnEndedAt: null,
+            pausedAt: null,
+            pausedSeconds: 0,
             allocatedSeconds: queue.minutesPerTurn * 60,
           },
-        })
-
-        await tx.queueSession.update({
-          where: { id: queueId },
-          data: { status: 'ACTIVE' },
         })
 
         await tx.turnAlert.updateMany({
@@ -91,6 +122,42 @@ export async function POST(
       return NextResponse.json({ ok: true, action: 'START', serverTime: now.toISOString() })
     }
 
+    if (body.action === 'PAUSE_TIMER') {
+      if (entry.status !== 'IN_PROGRESS') {
+        return NextResponse.json({ error: 'Only a running turn can be paused.' }, { status: 400 })
+      }
+      if (entry.pausedAt) {
+        return NextResponse.json({ error: 'Timer is already paused.' }, { status: 400 })
+      }
+
+      await prisma.queueEntry.update({
+        where: { id: entryId },
+        data: { pausedAt: now },
+      })
+
+      return NextResponse.json({ ok: true, action: 'PAUSE_TIMER', serverTime: now.toISOString() })
+    }
+
+    if (body.action === 'RESUME_TIMER') {
+      if (entry.status !== 'IN_PROGRESS') {
+        return NextResponse.json({ error: 'Only an active turn can be resumed.' }, { status: 400 })
+      }
+      if (!entry.pausedAt) {
+        return NextResponse.json({ error: 'Timer is not paused.' }, { status: 400 })
+      }
+
+      const pauseGap = Math.max(0, Math.round((now.getTime() - entry.pausedAt.getTime()) / 1000))
+      await prisma.queueEntry.update({
+        where: { id: entryId },
+        data: {
+          pausedAt: null,
+          pausedSeconds: entry.pausedSeconds + pauseGap,
+        },
+      })
+
+      return NextResponse.json({ ok: true, action: 'RESUME_TIMER', serverTime: now.toISOString() })
+    }
+
     if (body.action === 'STOP_FINISH' || body.action === 'FINISH_AND_NEXT') {
       if (entry.status !== 'IN_PROGRESS') {
         return NextResponse.json(
@@ -99,8 +166,20 @@ export async function POST(
         )
       }
 
+      if (body.action === 'FINISH_AND_NEXT' && queue.status !== 'ACTIVE') {
+        return NextResponse.json(
+          { error: 'Queue is not active. Resume or start the queue first.' },
+          { status: 400 }
+        )
+      }
+
       const startAt = entry.turnStartedAt ?? now
-      const durationSeconds = Math.max(1, Math.round((now.getTime() - startAt.getTime()) / 1000))
+      const durationSeconds = computeElapsedSeconds(
+        startAt,
+        entry.pausedAt,
+        entry.pausedSeconds,
+        now
+      )
       const overtimeSeconds = Math.max(0, durationSeconds - entry.allocatedSeconds)
 
       const nextStarted = await prisma.$transaction(async (tx) => {
@@ -109,6 +188,7 @@ export async function POST(
           data: {
             status: 'COMPLETED',
             turnEndedAt: now,
+            pausedAt: null,
             durationSeconds,
             overtimeSeconds,
             notes: body.notes ?? entry.notes,
@@ -128,6 +208,8 @@ export async function POST(
                 status: 'IN_PROGRESS',
                 turnStartedAt: now,
                 turnEndedAt: null,
+                pausedAt: null,
+                pausedSeconds: 0,
                 allocatedSeconds: queue.minutesPerTurn * 60,
               },
             })
@@ -166,6 +248,8 @@ export async function POST(
             serialNo: nextSerial,
             turnStartedAt: null,
             turnEndedAt: null,
+            pausedAt: null,
+            pausedSeconds: 0,
             notes: body.notes || 'Absent when called — moved to bottom of queue',
           },
         })
@@ -180,6 +264,8 @@ export async function POST(
         data: {
           status: 'SKIPPED',
           turnStartedAt: null,
+          pausedAt: null,
+          pausedSeconds: 0,
           notes: body.notes || 'Marked absent / skipped (can still be started on arrival)',
         },
       })

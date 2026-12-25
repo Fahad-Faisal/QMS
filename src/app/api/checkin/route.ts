@@ -47,7 +47,7 @@ export async function GET(request: NextRequest) {
     const lookupRoll =
       currentUser?.role === 'ADMIN'
         ? rollNo
-        : currentUser?.role === 'STUDENT'
+        : currentUser && (currentUser.role === 'STUDENT' || currentUser.role === 'MODERATOR')
         ? currentUser.rollNo
         : undefined
 
@@ -67,7 +67,7 @@ export async function GET(request: NextRequest) {
         },
       })
 
-      if (student && student.isActive && student.role === 'STUDENT') {
+      if (student && student.isActive && student.role !== 'ADMIN') {
         let existingEntry = null
         if (queue) {
           existingEntry = await prisma.queueEntry.findUnique({

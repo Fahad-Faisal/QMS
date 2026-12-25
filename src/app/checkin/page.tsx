@@ -204,8 +204,8 @@ function CheckInContent() {
           </div>
         ) : (
           <div className="card card-pad" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            {/* Logged-in Student Profile OR Admin Roll Input */}
-            {user.role === 'STUDENT' ? (
+            {/* Logged-in Student/Moderator Profile OR Admin Roll Input */}
+            {user.role !== 'ADMIN' ? (
               <div
                 style={{
                   display: 'flex',
@@ -229,6 +229,9 @@ function CheckInContent() {
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                     <span style={{ fontWeight: 800 }}>{user.name}</span>
                     <span className="badge badge-blue mono">Roll {user.rollNo}</span>
+                    {user.role === 'MODERATOR' && (
+                      <span className="badge badge-blue">Moderator</span>
+                    )}
                   </div>
                   <div style={{ fontSize: '0.8rem', color: 'var(--ink-secondary)' }}>
                     {user.phone} · {formatShortShift(user.shift)}
@@ -255,8 +258,8 @@ function CheckInContent() {
               </div>
             )}
 
-            {/* Physical QR Scanner for Students */}
-            {user.role === 'STUDENT' && (
+            {/* Physical QR Scanner for Students & Moderators */}
+            {user.role !== 'ADMIN' && (
               <div>
                 {tokenValid && queueInfo ? (
                   <div
@@ -391,7 +394,7 @@ function CheckInContent() {
                 style={{ width: '100%' }}
                 disabled={
                   submitting ||
-                  (user.role === 'STUDENT' &&
+                  (user.role !== 'ADMIN' &&
                     (!tokenValid || Boolean(studentPreview?.alreadyInQueue))) ||
                   (user.role === 'ADMIN' &&
                     (!studentPreview || Boolean(studentPreview.alreadyInQueue) || !queueInfo))
@@ -403,7 +406,7 @@ function CheckInContent() {
                     ? 'Joining Queue...'
                     : studentPreview?.alreadyInQueue
                     ? 'Already in Today’s Queue'
-                    : user.role === 'STUDENT' && !tokenValid
+                    : user.role !== 'ADMIN' && !tokenValid
                     ? 'Scan Today’s QR Code First'
                     : 'Confirm & Join Queue (FCFS)'}
                 </span>

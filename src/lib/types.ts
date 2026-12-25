@@ -1,4 +1,4 @@
-export type UserRole = 'ADMIN' | 'STUDENT'
+export type UserRole = 'ADMIN' | 'MODERATOR' | 'STUDENT'
 export type ShiftType = 'SHIFT_1' | 'SHIFT_2'
 export type Gender = 'MALE' | 'FEMALE' | 'OTHER'
 export type QueueStatus = 'OPEN' | 'ACTIVE' | 'PAUSED' | 'COMPLETED'
@@ -29,6 +29,8 @@ export interface QueueEntryDTO {
   checkedInAt: string
   turnStartedAt: string | null
   turnEndedAt: string | null
+  pausedAt: string | null
+  pausedSeconds: number
   allocatedSeconds: number
   durationSeconds: number | null
   overtimeSeconds: number | null

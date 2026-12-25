@@ -9,6 +9,7 @@ datasource db {
 
 enum UserRole {
   ADMIN
+  MODERATOR
   STUDENT
 }
 
@@ -103,6 +104,8 @@ model QueueEntry {
   checkedInAt      DateTime      @default(now())
   turnStartedAt    DateTime?
   turnEndedAt      DateTime?
+  pausedAt         DateTime?
+  pausedSeconds    Int           @default(0)
   allocatedSeconds Int           @default(600)
   durationSeconds  Int?
   overtimeSeconds  Int?

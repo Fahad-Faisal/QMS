@@ -3,13 +3,33 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import {
+  DndContext,
+  PointerSensor,
+  KeyboardSensor,
+  closestCenter,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+} from '@dnd-kit/core'
+import {
+  SortableContext,
+  arrayMove,
+  sortableKeyboardCoordinates,
+  useSortable,
+  verticalListSortingStrategy,
+} from '@dnd-kit/sortable'
+import { CSS } from '@dnd-kit/utilities'
+import {
+  ArrowUpDown,
   Bell,
   BellRing,
   CalendarClock,
   CheckCircle2,
   Clock,
   Edit3,
+  GripVertical,
   MoveDown,
+  Pause,
   Play,
   Plus,
   QrCode,
@@ -29,6 +49,7 @@ import {
   formatDuration,
   formatShortClock,
   formatShortShift,
+  type QueueEntryDTO,
   type QueueSessionDTO,
   type QueueStatus,
   type ShiftType,
@@ -53,6 +74,263 @@ interface QuickStudentPreview {
   avatarUrl: string | null
   shift: ShiftType
   alreadyInQueue: boolean
+}
+
+type EntryActionType =
+  | 'START'
+  | 'PAUSE_TIMER'
+  | 'RESUME_TIMER'
+  | 'STOP_FINISH'
+  | 'FINISH_AND_NEXT'
+  | 'MOVE_TO_BOTTOM'
+  | 'MARK_SKIPPED'
+  | 'REMOVE'
+
+interface SortableRowProps {
+  entry: QueueEntryDTO
+  canDrag: boolean
+  isMe: boolean
+  waitPos: number
+  minutesPerTurn: number
+  clockOffsetMs: number
+  isAdmin: boolean
+  canManageQueue: boolean
+  queueIsActive: boolean
+  busyAction: string | null
+  onAction: (entryId: string, action: EntryActionType, autoFinish?: boolean) => void
+  onNotifyOne: (entryId: string) => void
+}
+
+function SortableQueueRow({
+  entry,
+  canDrag,
+  isMe,
+  waitPos,
+  minutesPerTurn,
+  clockOffsetMs,
+  isAdmin,
+  canManageQueue,
+  queueIsActive,
+  busyAction,
+  onAction,
+  onNotifyOne,
+}: SortableRowProps) {
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    transform,
+    transition,
+    isDragging,
+  } = useSortable({
+    id: entry.id,
+    disabled: !canDrag,
+  })
+
+  const style: React.CSSProperties = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+    opacity: isDragging ? 0.65 : undefined,
+    zIndex: isDragging ? 20 : undefined,
+  }
+
+  const isOvertime = (entry.overtimeSeconds ?? 0) > 0
+  const isDriving = entry.status === 'IN_PROGRESS'
+  const isDrivingPaused = isDriving && Boolean(entry.pausedAt)
+
+  const rowClass = [
+    'queue-row',
+    isMe ? 'is-me' : '',
+    isDriving ? (isDrivingPaused ? 'is-driving-paused' : 'is-driving') : '',
+    entry.status === 'WAITING' && entry.notifiedAt ? 'is-notified' : '',
+    entry.status === 'COMPLETED' ? 'is-done' : '',
+  ]
+    .filter(Boolean)
+    .join(' ')
+
+  return (
+    <div ref={setNodeRef} style={style} className={rowClass}>
+      <div className="queue-row-left">
+        {canDrag && (
+          <button
+            type="button"
+            className="drag-handle"
+            aria-label={`Drag to reorder ${entry.student.name}`}
+            title="Drag to reorder serial position"
+            {...attributes}
+            {...listeners}
+          >
+            <GripVertical size={16} />
+          </button>
+        )}
+
+        <div className="serial-chip">#{entry.serialNo}</div>
+        <img
+          className="avatar-md"
+          src={
+            entry.student.avatarUrl ||
+            `/api/avatar?roll=${encodeURIComponent(entry.student.rollNo)}&name=${encodeURIComponent(entry.student.name)}`
+          }
+          alt={entry.student.name}
+        />
+
+        <div style={{ minWidth: 0, flex: 1 }}>
+          <div className="queue-row-title-line">
+            <span className="queue-row-name">{entry.student.name}</span>
+            <span className="badge badge-slate mono">{entry.student.rollNo}</span>
+            {isMe && <span className="badge badge-blue">You</span>}
+            {isDriving && !isDrivingPaused && (
+              <span className="badge badge-emerald">Driving Now</span>
+            )}
+            {isDrivingPaused && <span className="badge badge-amber">Timer Paused</span>}
+            {entry.status === 'COMPLETED' && (
+              <span className="badge badge-emerald">
+                <CheckCircle2 size={11} /> Done
+              </span>
+            )}
+            {entry.status === 'SKIPPED' && (
+              <span className="badge badge-amber">Skipped</span>
+            )}
+            {entry.status === 'WAITING' && entry.notifiedAt && (
+              <span className="badge badge-amber">
+                <Bell size={11} /> Soon
+              </span>
+            )}
+          </div>
+
+          <div className="queue-row-meta">
+            <span>{formatShortShift(entry.student.shift)}</span>
+            <span>· In: {formatShortClock(entry.checkedInAt)} ({entry.checkInMethod})</span>
+            {entry.turnStartedAt && (
+              <span className="mono">· Start: {formatClockTime(entry.turnStartedAt)}</span>
+            )}
+            {entry.turnEndedAt && (
+              <span className="mono">· End: {formatClockTime(entry.turnEndedAt)}</span>
+            )}
+            {entry.status === 'WAITING' && waitPos >= 0 && (
+              <span>
+                · {waitPos === 0 ? 'Next up' : `~${waitPos * minutesPerTurn}m`}
+              </span>
+            )}
+            {entry.status === 'COMPLETED' && entry.durationSeconds !== null && (
+              <span className="mono">
+                · Took {formatDuration(entry.durationSeconds)}
+                {isOvertime && (
+                  <strong style={{ color: '#dc2626', marginLeft: 4 }}>
+                    (+{formatDuration(entry.overtimeSeconds ?? 0)})
+                  </strong>
+                )}
+              </span>
+            )}
+            {entry.notes && <span className="hide-xs">· {entry.notes}</span>}
+          </div>
+        </div>
+      </div>
+
+      <div className="queue-row-actions">
+        {isDriving && entry.turnStartedAt && (
+          <CountdownTimer
+            turnStartedAt={entry.turnStartedAt}
+            allocatedSeconds={entry.allocatedSeconds}
+            pausedAt={entry.pausedAt}
+            pausedSeconds={entry.pausedSeconds}
+            clockOffsetMs={clockOffsetMs}
+            compact
+          />
+        )}
+
+        {canManageQueue && (entry.status === 'WAITING' || entry.status === 'SKIPPED') && (
+          <>
+            <button
+              type="button"
+              className="btn btn-emerald btn-sm"
+              disabled={!queueIsActive || busyAction !== null}
+              onClick={() => onAction(entry.id, 'START', true)}
+              title={
+                queueIsActive
+                  ? 'Start this student’s driving turn immediately'
+                  : 'Admin must press Start Queue first'
+              }
+            >
+              <Play size={13} />
+              <span>Start Now</span>
+            </button>
+            <button
+              type="button"
+              className="btn btn-outline btn-sm"
+              disabled={busyAction !== null}
+              onClick={() => onAction(entry.id, 'MOVE_TO_BOTTOM')}
+              title="Missing? Move to bottom of waiting list"
+            >
+              <MoveDown size={13} />
+              <span>Bottom</span>
+            </button>
+            <button
+              type="button"
+              className="btn btn-outline btn-sm"
+              disabled={!queueIsActive || busyAction !== null}
+              onClick={() => onNotifyOne(entry.id)}
+              title={
+                queueIsActive
+                  ? 'Notify student to prepare'
+                  : 'Start queue first before notifying'
+              }
+            >
+              <Bell size={13} />
+            </button>
+            {isAdmin && (
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                disabled={busyAction !== null}
+                onClick={() => onAction(entry.id, 'REMOVE')}
+                title="Remove from queue (Admin only)"
+              >
+                <Trash2 size={13} color="#dc2626" />
+              </button>
+            )}
+          </>
+        )}
+
+        {canManageQueue && isDriving && (
+          <>
+            {entry.pausedAt ? (
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                disabled={busyAction !== null}
+                onClick={() => onAction(entry.id, 'RESUME_TIMER')}
+                title="Resume running timer"
+              >
+                <Play size={13} />
+                <span>Resume</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="btn btn-amber btn-sm"
+                disabled={busyAction !== null}
+                onClick={() => onAction(entry.id, 'PAUSE_TIMER')}
+                title="Pause running timer due to incident"
+              >
+                <Pause size={13} />
+                <span>Pause</span>
+              </button>
+            )}
+            <button
+              type="button"
+              className="btn btn-emerald btn-sm"
+              disabled={busyAction !== null}
+              onClick={() => onAction(entry.id, 'STOP_FINISH')}
+            >
+              <Square size={13} />
+              <span>Done</span>
+            </button>
+          </>
+        )}
+      </div>
+    </div>
+  )
 }
 
 export function LiveQueueBoard({
@@ -105,6 +383,12 @@ export function LiveQueueBoard({
   const [editStatus, setEditStatus] = useState<QueueStatus>('ACTIVE')
 
   const isAdmin = user?.role === 'ADMIN'
+  const canManageQueue = user?.role === 'ADMIN' || user?.role === 'MODERATOR'
+
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
+  )
 
   const showToast = useCallback((msg: string, error = false) => {
     setToast({ msg, error })
@@ -152,6 +436,8 @@ export function LiveQueueBoard({
     [queues, selectedQueueId]
   )
 
+  const queueIsActive = activeQueue?.status === 'ACTIVE'
+
   const currentDriver = useMemo(
     () => activeQueue?.entries.find((e) => e.status === 'IN_PROGRESS') || null,
     [activeQueue]
@@ -172,7 +458,7 @@ export function LiveQueueBoard({
     [activeQueue]
   )
 
-  const watchedRoll = user?.role === 'STUDENT' ? user.rollNo : ''
+  const watchedRoll = user && user.role !== 'ADMIN' ? user.rollNo : ''
 
   // Quick student lookup as Admin types Roll No
   useEffect(() => {
@@ -221,6 +507,48 @@ export function LiveQueueBoard({
     setShowEditModal(true)
   }
 
+  async function handleStartQueue() {
+    if (!activeQueue) return
+    setBusyAction('start-queue')
+    try {
+      const res = await fetch(`/api/queues/${activeQueue.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status: 'ACTIVE' }),
+      })
+      const data = await res.json()
+      if (!res.ok) {
+        showToast(data.error || 'Could not start queue', true)
+      } else {
+        await refreshQueues()
+        showToast('Queue started! Turn notifications are now active.')
+      }
+    } finally {
+      setBusyAction(null)
+    }
+  }
+
+  async function handleSetQueueStatus(status: QueueStatus) {
+    if (!activeQueue) return
+    setBusyAction(`status-${status}`)
+    try {
+      const res = await fetch(`/api/queues/${activeQueue.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status }),
+      })
+      if (!res.ok) {
+        const d = await res.json()
+        showToast(d.error || 'Failed to update status', true)
+      } else {
+        await refreshQueues()
+        showToast(`Queue marked ${status}`)
+      }
+    } finally {
+      setBusyAction(null)
+    }
+  }
+
   async function handleCreateQueue(e: React.FormEvent) {
     e.preventDefault()
     setBusyAction('create')
@@ -246,7 +574,7 @@ export function LiveQueueBoard({
         setShowCreateModal(false)
         setSelectedQueueId(data.queue.id)
         await refreshQueues()
-        showToast('New daily queue created with QR code!')
+        showToast('New daily queue created (OPEN for QR check-ins)!')
       }
     } finally {
       setBusyAction(null)
@@ -315,7 +643,7 @@ export function LiveQueueBoard({
 
   async function handleEntryAction(
     entryId: string,
-    action: 'START' | 'STOP_FINISH' | 'FINISH_AND_NEXT' | 'MOVE_TO_BOTTOM' | 'MARK_SKIPPED' | 'REMOVE',
+    action: EntryActionType,
     autoFinishCurrent = false
   ) {
     if (!activeQueue) return
@@ -332,6 +660,8 @@ export function LiveQueueBoard({
       } else {
         await refreshQueues()
         if (action === 'START') showToast('Turn timer started!')
+        else if (action === 'PAUSE_TIMER') showToast('Timer paused due to incident.')
+        else if (action === 'RESUME_TIMER') showToast('Timer resumed!')
         else if (action === 'STOP_FINISH') showToast('Turn marked Done!')
         else if (action === 'FINISH_AND_NEXT') showToast('Finished & started next driver!')
         else if (action === 'MOVE_TO_BOTTOM') showToast('Moved missing student to bottom of queue')
@@ -365,6 +695,77 @@ export function LiveQueueBoard({
     }
   }
 
+  async function handleDragEnd(event: DragEndEvent) {
+    if (!activeQueue || !isAdmin) return
+    const { active, over } = event
+    if (!over || active.id === over.id) return
+
+    const oldIdx = waitingList.findIndex((e) => e.id === active.id)
+    const newIdx = waitingList.findIndex((e) => e.id === over.id)
+    if (oldIdx < 0 || newIdx < 0) return
+
+    const reorderedWaiting = arrayMove(waitingList, oldIdx, newIdx)
+    const orderedIds = reorderedWaiting.map((e) => e.id)
+
+    // Optimistically update local queue state for instant drag feedback
+    setQueues((prev) =>
+      prev.map((q) => {
+        if (q.id !== activeQueue.id) return q
+        const fixed = q.entries.filter(
+          (e) => e.status === 'COMPLETED' || e.status === 'IN_PROGRESS'
+        )
+        const skipped = q.entries.filter((e) => e.status === 'SKIPPED')
+        const baseSerial = fixed.reduce((m, e) => Math.max(m, e.serialNo), 0)
+        const updatedWaiting = reorderedWaiting.map((e, i) => ({
+          ...e,
+          serialNo: baseSerial + i + 1,
+        }))
+        const updatedSkipped = skipped.map((e, i) => ({
+          ...e,
+          serialNo: baseSerial + updatedWaiting.length + i + 1,
+        }))
+        return {
+          ...q,
+          entries: [...fixed, ...updatedWaiting, ...updatedSkipped],
+        }
+      })
+    )
+
+    const res = await fetch(`/api/queues/${activeQueue.id}/reorder`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ orderedEntryIds: orderedIds }),
+    })
+
+    if (!res.ok) {
+      showToast('Could not save new order', true)
+      await refreshQueues()
+    } else {
+      await refreshQueues()
+      showToast('Serial order updated!')
+    }
+  }
+
+  async function handleSortWaiting(sortBy: 'FCFS' | 'ROLL') {
+    if (!activeQueue || !isAdmin) return
+    setBusyAction(`sort-${sortBy}`)
+    try {
+      const res = await fetch(`/api/queues/${activeQueue.id}/reorder`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sortBy }),
+      })
+      if (!res.ok) {
+        showToast('Could not sort serial list', true)
+      } else {
+        await refreshQueues()
+        showToast(sortBy === 'FCFS' ? 'Sorted by Check-in Time (FCFS)' : 'Sorted by Roll Number')
+      }
+    } finally {
+      setBusyAction(null)
+    }
+  }
+
   async function enableAlerts() {
     const perm = await requestBrowserNotificationPermission()
     setNotifPermission(perm)
@@ -392,6 +793,20 @@ export function LiveQueueBoard({
       )
     })
   }, [activeQueue, searchQuery, tabFilter])
+
+  const canDragGlobal =
+    isAdmin && !searchQuery.trim() && tabFilter !== 'DONE' && waitingList.length > 1
+
+  const isSpotlightOvertime = useMemo(() => {
+    if (!currentDriver?.turnStartedAt) return false
+    const effectiveNowMs = currentDriver.pausedAt
+      ? new Date(currentDriver.pausedAt).getTime()
+      : nowMs + clockOffsetMs
+    const elapsedSec =
+      Math.floor((effectiveNowMs - new Date(currentDriver.turnStartedAt).getTime()) / 1000) -
+      (currentDriver.pausedSeconds || 0)
+    return elapsedSec > currentDriver.allocatedSeconds
+  }, [currentDriver, nowMs, clockOffsetMs])
 
   return (
     <AppShell user={user}>
@@ -438,6 +853,28 @@ export function LiveQueueBoard({
 
           {isAdmin && (
             <>
+              {activeQueue && activeQueue.status !== 'ACTIVE' && activeQueue.status !== 'COMPLETED' && (
+                <button
+                  type="button"
+                  className="btn btn-emerald btn-sm"
+                  disabled={busyAction !== null}
+                  onClick={handleStartQueue}
+                >
+                  <Play size={15} />
+                  <span>Start Queue</span>
+                </button>
+              )}
+              {activeQueue && activeQueue.status === 'ACTIVE' && (
+                <button
+                  type="button"
+                  className="btn btn-amber btn-sm"
+                  disabled={busyAction !== null}
+                  onClick={() => handleSetQueueStatus('PAUSED')}
+                >
+                  <Pause size={15} />
+                  <span>Pause Queue</span>
+                </button>
+              )}
               {activeQueue && (
                 <button type="button" className="btn btn-outline btn-sm" onClick={openQrModal}>
                   <QrCode size={15} />
@@ -538,13 +975,7 @@ export function LiveQueueBoard({
             <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
               {/* Live Spotlight Driver Stage */}
               <section
-                className={`stage-card ${
-                  currentDriver?.turnStartedAt &&
-                  nowMs + clockOffsetMs - new Date(currentDriver.turnStartedAt).getTime() >
-                    currentDriver.allocatedSeconds * 1000
-                    ? 'overtime'
-                    : ''
-                }`}
+                className={`stage-card ${isSpotlightOvertime && !currentDriver?.pausedAt ? 'overtime' : ''}`}
                 aria-label="Current driving turn"
               >
                 <div className="stage-top">
@@ -554,11 +985,23 @@ export function LiveQueueBoard({
                         width: 9,
                         height: 9,
                         borderRadius: 999,
-                        background: currentDriver ? '#34d399' : '#94a3b8',
+                        background: currentDriver
+                          ? currentDriver.pausedAt
+                            ? '#f59e0b'
+                            : '#34d399'
+                          : queueIsActive
+                          ? '#60a5fa'
+                          : '#94a3b8',
                       }}
                     />
                     <span style={{ fontSize: '0.8rem', fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase', opacity: 0.85 }}>
-                      {currentDriver ? 'Now Behind The Wheel' : 'Ready For Next Driver'}
+                      {currentDriver
+                        ? currentDriver.pausedAt
+                          ? 'Timer Paused (Incident Hold)'
+                          : 'Now Behind The Wheel'
+                        : queueIsActive
+                        ? 'Ready For Next Driver'
+                        : `Queue ${activeQueue.status} — Waiting For Admin to Start`}
                     </span>
                   </div>
                   <span className="mono" style={{ fontSize: '0.8rem', opacity: 0.72 }}>
@@ -616,14 +1059,37 @@ export function LiveQueueBoard({
                           <CountdownTimer
                             turnStartedAt={currentDriver.turnStartedAt}
                             allocatedSeconds={currentDriver.allocatedSeconds}
+                            pausedAt={currentDriver.pausedAt}
+                            pausedSeconds={currentDriver.pausedSeconds}
                             clockOffsetMs={clockOffsetMs}
                           />
                         )}
                       </div>
                     </div>
 
-                    {isAdmin && (
+                    {canManageQueue && (
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 18 }}>
+                        {currentDriver.pausedAt ? (
+                          <button
+                            type="button"
+                            className="btn btn-primary"
+                            disabled={busyAction !== null}
+                            onClick={() => handleEntryAction(currentDriver.id, 'RESUME_TIMER')}
+                          >
+                            <Play size={15} />
+                            <span>Resume Timer</span>
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            className="btn btn-amber"
+                            disabled={busyAction !== null}
+                            onClick={() => handleEntryAction(currentDriver.id, 'PAUSE_TIMER')}
+                          >
+                            <Pause size={15} />
+                            <span>Pause Timer</span>
+                          </button>
+                        )}
                         <button
                           type="button"
                           className="btn btn-emerald"
@@ -633,7 +1099,7 @@ export function LiveQueueBoard({
                           <Square size={15} />
                           <span>Stop & Mark Done</span>
                         </button>
-                        {waitingList.length > 0 && (
+                        {waitingList.length > 0 && queueIsActive && (
                           <button
                             type="button"
                             className="btn btn-primary"
@@ -646,7 +1112,8 @@ export function LiveQueueBoard({
                         )}
                         <button
                           type="button"
-                          className="btn btn-amber"
+                          className="btn btn-outline"
+                          style={{ color: '#0f172a', background: '#fff' }}
                           disabled={busyAction !== null}
                           onClick={() => handleEntryAction(currentDriver.id, 'MOVE_TO_BOTTOM')}
                         >
@@ -660,55 +1127,78 @@ export function LiveQueueBoard({
                   <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 16 }}>
                     <div>
                       <h2 style={{ fontSize: '1.2rem', fontWeight: 700 }}>
-                        {waitingList.length > 0
+                        {!queueIsActive
+                          ? activeQueue.status === 'COMPLETED'
+                            ? 'This queue session has ended'
+                            : 'Check-In Open — Queue Not Started Yet'
+                          : waitingList.length > 0
                           ? `Up Next: ${waitingList[0].student.name} (${waitingList[0].student.rollNo})`
                           : 'No students currently waiting'}
                       </h2>
                       <p style={{ fontSize: '0.86rem', opacity: 0.72, marginTop: 4 }}>
-                        {waitingList.length > 0
+                        {!queueIsActive
+                          ? isAdmin
+                            ? 'Press "Start Queue" to start driving turns and enable approaching-turn notifications.'
+                            : 'Students can scan the QR code to join. Turn notifications will start once the Admin presses Start Queue.'
+                          : waitingList.length > 0
                           ? `Serial #${waitingList[0].serialNo} · Allocated ${activeQueue.minutesPerTurn} min`
-                          : 'Students can scan the session QR code or enter their Roll No to join FCFS.'}
+                          : 'Students can scan the session QR code to join FCFS.'}
                       </p>
                     </div>
-                    {isAdmin && waitingList.length > 0 && (
-                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                      {isAdmin && activeQueue.status !== 'ACTIVE' && activeQueue.status !== 'COMPLETED' && (
                         <button
                           type="button"
                           className="btn btn-emerald"
                           disabled={busyAction !== null}
-                          onClick={() => handleEntryAction(waitingList[0].id, 'START')}
+                          onClick={handleStartQueue}
                         >
                           <Play size={15} />
-                          <span>Start {waitingList[0].student.rollNo}</span>
+                          <span>Start Queue</span>
                         </button>
-                        <button
-                          type="button"
-                          className="btn btn-amber"
-                          disabled={busyAction !== null}
-                          onClick={() => handleEntryAction(waitingList[0].id, 'MOVE_TO_BOTTOM')}
-                        >
-                          <MoveDown size={15} />
-                          <span>Missing · Bottom</span>
-                        </button>
-                      </div>
-                    )}
+                      )}
+                      {canManageQueue && queueIsActive && waitingList.length > 0 && (
+                        <>
+                          <button
+                            type="button"
+                            className="btn btn-emerald"
+                            disabled={busyAction !== null}
+                            onClick={() => handleEntryAction(waitingList[0].id, 'START')}
+                          >
+                            <Play size={15} />
+                            <span>Start {waitingList[0].student.rollNo}</span>
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-amber"
+                            disabled={busyAction !== null}
+                            onClick={() => handleEntryAction(waitingList[0].id, 'MOVE_TO_BOTTOM')}
+                          >
+                            <MoveDown size={15} />
+                            <span>Missing · Bottom</span>
+                          </button>
+                        </>
+                      )}
+                    </div>
                   </div>
                 )}
               </section>
 
-              {/* Queue Entries List + Search */}
+              {/* Queue Entries List + Search + Admin Drag/Sort */}
               <section className="card card-pad">
-                <div className="section-header" style={{ marginBottom: 14 }}>
+                <div className="section-header" style={{ marginBottom: 12 }}>
                   <div>
                     <h2 style={{ fontSize: '1.1rem', fontWeight: 800 }}>
                       Serial Queue ({activeQueue.entries.length})
                     </h2>
                     <p style={{ fontSize: '0.82rem', color: 'var(--ink-muted)' }}>
-                      Strict FCFS order · Absent students moved to bottom can still be started anytime on arrival
+                      {isAdmin
+                        ? 'Drag & drop waiting rows or use Sort buttons · Active driver is highlighted'
+                        : 'Live FCFS serial order with start & end timestamps'}
                     </p>
                   </div>
 
-                  <div style={{ display: 'flex', gap: 6 }}>
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                     {(['ALL', 'ACTIVE', 'DONE'] as const).map((t) => (
                       <button
                         key={t}
@@ -722,12 +1212,53 @@ export function LiveQueueBoard({
                   </div>
                 </div>
 
+                {isAdmin && waitingList.length > 1 && (
+                  <div
+                    style={{
+                      display: 'flex',
+                      flexWrap: 'wrap',
+                      alignItems: 'center',
+                      gap: 8,
+                      marginBottom: 12,
+                      padding: '8px 10px',
+                      borderRadius: 10,
+                      background: 'var(--surface-muted)',
+                      border: '1px solid var(--border)',
+                    }}
+                  >
+                    <span style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--ink-secondary)', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                      <ArrowUpDown size={14} /> Sort Waiting List:
+                    </span>
+                    <button
+                      type="button"
+                      className="btn btn-outline btn-sm"
+                      disabled={busyAction !== null}
+                      onClick={() => handleSortWaiting('FCFS')}
+                    >
+                      Check-in Time (FCFS)
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-outline btn-sm"
+                      disabled={busyAction !== null}
+                      onClick={() => handleSortWaiting('ROLL')}
+                    >
+                      Roll No
+                    </button>
+                    {!canDragGlobal && (
+                      <span style={{ fontSize: '0.74rem', color: 'var(--ink-muted)' }}>
+                        (Clear search &amp; switch to All/Waiting to drag rows)
+                      </span>
+                    )}
+                  </div>
+                )}
+
                 <div className="search-box" style={{ marginBottom: 14 }}>
                   <Search size={16} />
                   <input
                     className="input"
                     type="search"
-                    placeholder="Search queue by name, roll no (e.g. DL-005), phone, or serial #..."
+                    placeholder="Search queue by name, roll no (e.g. 199), phone, or serial #..."
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                   />
@@ -738,168 +1269,64 @@ export function LiveQueueBoard({
                     <p>No matching students in this queue view.</p>
                   </div>
                 ) : (
-                  <div className="queue-list">
-                    {filteredEntries.map((entry) => {
-                      const isMe =
-                        watchedRoll &&
-                        entry.student.rollNo.toUpperCase() === watchedRoll.toUpperCase()
-                      const waitPos =
-                        entry.status === 'WAITING'
-                          ? waitingList.findIndex((w) => w.id === entry.id)
-                          : -1
-                      const isOvertime = (entry.overtimeSeconds ?? 0) > 0
+                  <DndContext
+                    sensors={sensors}
+                    collisionDetection={closestCenter}
+                    onDragEnd={handleDragEnd}
+                  >
+                    <SortableContext
+                      items={waitingList.map((w) => w.id)}
+                      strategy={verticalListSortingStrategy}
+                    >
+                      <div className="queue-list">
+                        {filteredEntries.map((entry) => {
+                          const isMe =
+                            watchedRoll &&
+                            entry.student.rollNo.toUpperCase() === watchedRoll.toUpperCase()
+                          const waitPos =
+                            entry.status === 'WAITING'
+                              ? waitingList.findIndex((w) => w.id === entry.id)
+                              : -1
 
-                      return (
-                        <div
-                          key={entry.id}
-                          className={`queue-row ${isMe ? 'is-me' : ''} ${
-                            entry.status === 'WAITING' && entry.notifiedAt ? 'is-notified' : ''
-                          } ${entry.status === 'COMPLETED' ? 'is-done' : ''}`}
-                        >
-                          <div className="queue-row-left">
-                            <div className="serial-chip">#{entry.serialNo}</div>
-                            <img
-                              className="avatar-md"
-                              src={
-                                entry.student.avatarUrl ||
-                                `/api/avatar?roll=${encodeURIComponent(entry.student.rollNo)}&name=${encodeURIComponent(entry.student.name)}`
-                              }
-                              alt={entry.student.name}
+                          return (
+                            <SortableQueueRow
+                              key={entry.id}
+                              entry={entry}
+                              canDrag={canDragGlobal && entry.status === 'WAITING'}
+                              isMe={Boolean(isMe)}
+                              waitPos={waitPos}
+                              minutesPerTurn={activeQueue.minutesPerTurn}
+                              clockOffsetMs={clockOffsetMs}
+                              isAdmin={isAdmin}
+                              canManageQueue={canManageQueue}
+                              queueIsActive={queueIsActive}
+                              busyAction={busyAction}
+                              onAction={handleEntryAction}
+                              onNotifyOne={(entryId) => handleNotifyNext(1, entryId)}
                             />
-                            <div style={{ minWidth: 0, flex: 1 }}>
-                              <div className="queue-row-title-line">
-                                <span className="queue-row-name">
-                                  {entry.student.name}
-                                </span>
-                                <span className="badge badge-slate mono">{entry.student.rollNo}</span>
-                                {isMe && <span className="badge badge-blue">You</span>}
-                                {entry.status === 'IN_PROGRESS' && (
-                                  <span className="badge badge-emerald">Driving</span>
-                                )}
-                                {entry.status === 'COMPLETED' && (
-                                  <span className="badge badge-emerald">
-                                    <CheckCircle2 size={11} /> Done
-                                  </span>
-                                )}
-                                {entry.status === 'SKIPPED' && (
-                                  <span className="badge badge-amber">Skipped</span>
-                                )}
-                                {entry.status === 'WAITING' && entry.notifiedAt && (
-                                  <span className="badge badge-amber">
-                                    <Bell size={11} /> Soon
-                                  </span>
-                                )}
-                              </div>
-
-                              <div className="queue-row-meta">
-                                <span>{formatShortShift(entry.student.shift)}</span>
-                                <span>· {formatShortClock(entry.checkedInAt)} ({entry.checkInMethod})</span>
-                                {entry.status === 'WAITING' && waitPos >= 0 && (
-                                  <span>
-                                    · {waitPos === 0 ? 'Next up' : `~${waitPos * activeQueue.minutesPerTurn}m`}
-                                  </span>
-                                )}
-                                {entry.status === 'COMPLETED' && entry.durationSeconds !== null && (
-                                  <span className="mono">
-                                    · {formatDuration(entry.durationSeconds)}
-                                    {isOvertime && (
-                                      <strong style={{ color: '#dc2626', marginLeft: 4 }}>
-                                        (+{formatDuration(entry.overtimeSeconds ?? 0)})
-                                      </strong>
-                                    )}
-                                  </span>
-                                )}
-                                {entry.notes && <span className="hide-xs">· {entry.notes}</span>}
-                              </div>
-                            </div>
-                          </div>
-
-                          <div className="queue-row-actions">
-                            {entry.status === 'IN_PROGRESS' && entry.turnStartedAt && (
-                              <CountdownTimer
-                                turnStartedAt={entry.turnStartedAt}
-                                allocatedSeconds={entry.allocatedSeconds}
-                                clockOffsetMs={clockOffsetMs}
-                                compact
-                              />
-                            )}
-
-                            {isAdmin && (entry.status === 'WAITING' || entry.status === 'SKIPPED') && (
-                              <>
-                                <button
-                                  type="button"
-                                  className="btn btn-emerald btn-sm"
-                                  disabled={busyAction !== null}
-                                  onClick={() => handleEntryAction(entry.id, 'START', true)}
-                                  title="Start this student's driving turn immediately"
-                                >
-                                  <Play size={13} />
-                                  <span>Start Now</span>
-                                </button>
-                                <button
-                                  type="button"
-                                  className="btn btn-outline btn-sm"
-                                  disabled={busyAction !== null}
-                                  onClick={() => handleEntryAction(entry.id, 'MOVE_TO_BOTTOM')}
-                                  title="Missing? Move to bottom of waiting list"
-                                >
-                                  <MoveDown size={13} />
-                                  <span>Bottom</span>
-                                </button>
-                                <button
-                                  type="button"
-                                  className="btn btn-outline btn-sm"
-                                  disabled={busyAction !== null}
-                                  onClick={() => handleNotifyNext(1, entry.id)}
-                                  title="Notify student to prepare"
-                                >
-                                  <Bell size={13} />
-                                </button>
-                                <button
-                                  type="button"
-                                  className="btn btn-ghost btn-sm"
-                                  disabled={busyAction !== null}
-                                  onClick={() => handleEntryAction(entry.id, 'REMOVE')}
-                                  title="Remove from queue"
-                                >
-                                  <Trash2 size={13} color="#dc2626" />
-                                </button>
-                              </>
-                            )}
-
-                            {isAdmin && entry.status === 'IN_PROGRESS' && (
-                              <button
-                                type="button"
-                                className="btn btn-emerald btn-sm"
-                                disabled={busyAction !== null}
-                                onClick={() => handleEntryAction(entry.id, 'STOP_FINISH')}
-                              >
-                                <Square size={13} />
-                                <span>Done</span>
-                              </button>
-                            )}
-                          </div>
-                        </div>
-                      )
-                    })}
-                  </div>
+                          )
+                        })}
+                      </div>
+                    </SortableContext>
+                  </DndContext>
                 )}
               </section>
             </div>
 
             {/* RIGHT COLUMN: Check-in Card, Notify Next 1/2/3, & Admin Quick Roll-No Entry */}
             <aside style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-              {/* Admin Controls Panel */}
-              {isAdmin ? (
+              {canManageQueue ? (
                 <>
-                  {/* Notify Next 1 / 2 / 3 */}
+                  {/* Notify Next 1 / 2 / 3 (Admin & Moderator, once Queue Started) */}
                   <div className="card card-pad">
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
                       <BellRing size={18} color="#d97706" />
                       <h3 style={{ fontSize: '1rem', fontWeight: 800 }}>Notify Upcoming Drivers</h3>
                     </div>
                     <p style={{ fontSize: '0.82rem', color: 'var(--ink-secondary)', marginBottom: 12 }}>
-                      Send an instant preparation alert to the next 1, 2, or 3 waiting students on their screens.
+                      {queueIsActive
+                        ? 'Send an instant preparation alert to the next 1, 2, or 3 waiting students.'
+                        : 'Notifications activate after Admin presses "Start Queue".'}
                     </p>
                     <div className="grid-3">
                       {([1, 2, 3] as const).map((n) => (
@@ -907,7 +1334,7 @@ export function LiveQueueBoard({
                           key={n}
                           type="button"
                           className="btn btn-outline"
-                          disabled={waitingList.length === 0 || busyAction !== null}
+                          disabled={!queueIsActive || waitingList.length === 0 || busyAction !== null}
                           onClick={() => handleNotifyNext(n)}
                         >
                           <Bell size={14} />
@@ -917,80 +1344,82 @@ export function LiveQueueBoard({
                     </div>
                   </div>
 
-                  {/* Manual Roll Number Auto-Fill Add */}
-                  <div className="card card-pad">
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
-                      <UserPlus size={18} color="#1d4ed8" />
-                      <h3 style={{ fontSize: '1rem', fontWeight: 800 }}>Manual Roll No Check-In</h3>
-                    </div>
-                    <p style={{ fontSize: '0.82rem', color: 'var(--ink-secondary)', marginBottom: 12 }}>
-                      Enter a student Roll No (e.g. <span className="mono">199</span>) to add students who don’t have mobile data.
-                    </p>
-                    <form onSubmit={handleQuickAdd} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                      <div style={{ display: 'flex', gap: 8 }}>
-                        <input
-                          className="input mono"
-                          placeholder="199"
-                          value={quickRoll}
-                          onChange={(e) => {
-                            const val = e.target.value.toUpperCase()
-                            setQuickRoll(val)
-                            if (val.trim().length < 2) {
-                              setQuickPreview(null)
-                              setQuickLookupError('')
-                            }
-                          }}
-                        />
-                        <button
-                          type="submit"
-                          className="btn btn-primary"
-                          disabled={!quickPreview || quickPreview.alreadyInQueue || busyAction !== null}
-                        >
-                          Add
-                        </button>
+                  {/* Manual Roll Number Auto-Fill Add (Admin Only) */}
+                  {isAdmin && (
+                    <div className="card card-pad">
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
+                        <UserPlus size={18} color="#1d4ed8" />
+                        <h3 style={{ fontSize: '1rem', fontWeight: 800 }}>Manual Roll No Check-In</h3>
                       </div>
-
-                      {quickLookupError && (
-                        <div style={{ fontSize: '0.8rem', color: 'var(--crimson)' }}>
-                          {quickLookupError}
-                        </div>
-                      )}
-
-                      {quickPreview && (
-                        <div
-                          style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: 10,
-                            padding: 10,
-                            borderRadius: 10,
-                            background: 'var(--surface-muted)',
-                            border: '1px solid var(--border)',
-                          }}
-                        >
-                          <img
-                            className="avatar-md"
-                            src={
-                              quickPreview.avatarUrl ||
-                              `/api/avatar?roll=${encodeURIComponent(quickPreview.rollNo)}&name=${encodeURIComponent(quickPreview.name)}`
-                            }
-                            alt={quickPreview.name}
+                      <p style={{ fontSize: '0.82rem', color: 'var(--ink-secondary)', marginBottom: 12 }}>
+                        Enter a student Roll No (e.g. <span className="mono">199</span>) to add students who don’t have mobile data.
+                      </p>
+                      <form onSubmit={handleQuickAdd} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                        <div style={{ display: 'flex', gap: 8 }}>
+                          <input
+                            className="input mono"
+                            placeholder="199"
+                            value={quickRoll}
+                            onChange={(e) => {
+                              const val = e.target.value.toUpperCase()
+                              setQuickRoll(val)
+                              if (val.trim().length < 2) {
+                                setQuickPreview(null)
+                                setQuickLookupError('')
+                              }
+                            }}
                           />
-                          <div style={{ minWidth: 0, flex: 1 }}>
-                            <div style={{ fontWeight: 700, fontSize: '0.88rem' }}>{quickPreview.name}</div>
-                            <div className="mono" style={{ fontSize: '0.76rem', color: 'var(--ink-muted)' }}>
-                              {quickPreview.rollNo} · {quickPreview.phone} · {formatShortShift(quickPreview.shift)}
-                            </div>
-                            {quickPreview.alreadyInQueue && (
-                              <span className="badge badge-amber" style={{ marginTop: 4 }}>
-                                Already in queue
-                              </span>
-                            )}
-                          </div>
+                          <button
+                            type="submit"
+                            className="btn btn-primary"
+                            disabled={!quickPreview || quickPreview.alreadyInQueue || busyAction !== null}
+                          >
+                            Add
+                          </button>
                         </div>
-                      )}
-                    </form>
-                  </div>
+
+                        {quickLookupError && (
+                          <div style={{ fontSize: '0.8rem', color: 'var(--crimson)' }}>
+                            {quickLookupError}
+                          </div>
+                        )}
+
+                        {quickPreview && (
+                          <div
+                            style={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: 10,
+                              padding: 10,
+                              borderRadius: 10,
+                              background: 'var(--surface-muted)',
+                              border: '1px solid var(--border)',
+                            }}
+                          >
+                            <img
+                              className="avatar-md"
+                              src={
+                                quickPreview.avatarUrl ||
+                                `/api/avatar?roll=${encodeURIComponent(quickPreview.rollNo)}&name=${encodeURIComponent(quickPreview.name)}`
+                              }
+                              alt={quickPreview.name}
+                            />
+                            <div style={{ minWidth: 0, flex: 1 }}>
+                              <div style={{ fontWeight: 700, fontSize: '0.88rem' }}>{quickPreview.name}</div>
+                              <div className="mono" style={{ fontSize: '0.76rem', color: 'var(--ink-muted)' }}>
+                                {quickPreview.rollNo} · {quickPreview.phone} · {formatShortShift(quickPreview.shift)}
+                              </div>
+                              {quickPreview.alreadyInQueue && (
+                                <span className="badge badge-amber" style={{ marginTop: 4 }}>
+                                  Already in queue
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        )}
+                      </form>
+                    </div>
+                  )}
                 </>
               ) : (
                 /* Viewer Self Check-in Callout */
@@ -1002,11 +1431,7 @@ export function LiveQueueBoard({
                   <p style={{ fontSize: '0.84rem', color: 'var(--ink-secondary)', marginBottom: 14 }}>
                     Log in to your account and physically scan today’s QR code shared by the Admin/Captain to claim your FCFS spot.
                   </p>
-                  <Link
-                    href="/checkin"
-                    className="btn btn-primary"
-                    style={{ width: '100%' }}
-                  >
+                  <Link href="/checkin" className="btn btn-primary" style={{ width: '100%' }}>
                     <QrCode size={16} />
                     <span>Open QR Scanner Check-In</span>
                   </Link>
@@ -1042,7 +1467,7 @@ export function LiveQueueBoard({
                             Originally #{s.serialNo}
                           </div>
                         </div>
-                        {isAdmin && (
+                        {canManageQueue && queueIsActive && (
                           <button
                             type="button"
                             className="btn btn-emerald btn-sm"
@@ -1097,7 +1522,7 @@ export function LiveQueueBoard({
         </>
       )}
 
-      {/* QR Code Modal */}
+      {/* QR Code Modal (Admin) */}
       {showQrModal && activeQueue && (
         <div className="modal-backdrop" onClick={() => setShowQrModal(false)}>
           <div className="modal-panel" onClick={(e) => e.stopPropagation()} style={{ textAlign: 'center' }}>
@@ -1131,11 +1556,6 @@ export function LiveQueueBoard({
               </div>
             )}
             <div style={{ display: 'flex', justifyContent: 'center', gap: 10, flexWrap: 'wrap' }}>
-              {qrData && (
-                <Link href={`/checkin?token=${encodeURIComponent(activeQueue.qrToken)}`} className="btn btn-primary">
-                  Open Check-In Page
-                </Link>
-              )}
               <button type="button" className="btn btn-outline" onClick={() => setShowQrModal(false)}>
                 Close
               </button>
@@ -1225,7 +1645,7 @@ export function LiveQueueBoard({
                   Cancel
                 </button>
                 <button type="submit" className="btn btn-primary" disabled={busyAction === 'create'}>
-                  Create & Generate QR
+                  Create &amp; Generate QR
                 </button>
               </div>
             </form>
@@ -1239,7 +1659,7 @@ export function LiveQueueBoard({
           <div className="modal-panel" onClick={(e) => e.stopPropagation()}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 14 }}>
               <Clock size={20} color="#1d4ed8" />
-              <h2 style={{ fontSize: '1.2rem', fontWeight: 800 }}>Update Daily Schedule & Time</h2>
+              <h2 style={{ fontSize: '1.2rem', fontWeight: 800 }}>Update Daily Schedule &amp; Time</h2>
             </div>
             <form onSubmit={(e) => handleEditQueue(e, false)} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
               <div className="field">
@@ -1293,9 +1713,9 @@ export function LiveQueueBoard({
                     value={editStatus}
                     onChange={(e) => setEditStatus(e.target.value as QueueStatus)}
                   >
-                    <option value="OPEN">OPEN (Accepting Check-ins)</option>
-                    <option value="ACTIVE">ACTIVE (Driving in Progress)</option>
-                    <option value="PAUSED">PAUSED (Check-in Paused)</option>
+                    <option value="OPEN">OPEN (Check-ins only, Not Started)</option>
+                    <option value="ACTIVE">ACTIVE (Queue Started &amp; Alerts On)</option>
+                    <option value="PAUSED">PAUSED (Temporarily Paused)</option>
                     <option value="COMPLETED">COMPLETED (Day Ended)</option>
                   </select>
                 </div>
@@ -1307,7 +1727,7 @@ export function LiveQueueBoard({
                   onClick={(e) => handleEditQueue(e, true)}
                 >
                   <RefreshCw size={14} />
-                  <span>Save & Rotate QR</span>
+                  <span>Save &amp; Rotate QR</span>
                 </button>
                 <div style={{ display: 'flex', gap: 8 }}>
                   <button type="button" className="btn btn-outline" onClick={() => setShowEditModal(false)}>

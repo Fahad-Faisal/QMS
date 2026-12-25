@@ -61,6 +61,8 @@ export default async function HomePage() {
       checkedInAt: e.checkedInAt.toISOString(),
       turnStartedAt: e.turnStartedAt ? e.turnStartedAt.toISOString() : null,
       turnEndedAt: e.turnEndedAt ? e.turnEndedAt.toISOString() : null,
+      pausedAt: e.pausedAt ? e.pausedAt.toISOString() : null,
+      pausedSeconds: e.pausedSeconds,
       allocatedSeconds: e.allocatedSeconds,
       durationSeconds: e.durationSeconds,
       overtimeSeconds: e.overtimeSeconds,
